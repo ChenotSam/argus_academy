@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argus Academy</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><h1>Argus Academy</h1><p id="capture" role="status">Connecting to the capture watcher…</p></div>
+    <div class="actions"><button id="start">Start recording</button><button id="stop">Stop</button></div>
+  </header>
+  <main>
+    <aside>
+      <h2>Match library</h2>
+      <form id="import">
+        <label for="path">Local video path</label>
+        <div class="import-controls"><input id="path" required placeholder="/path/to/match.mkv"><button>Import</button></div>
+      </form>
+      <ul id="matches"></ul>
+      <details><summary>Capture setup</summary><p>Edit this file and restart Argus Academy.</p><code id="config"></code></details>
+    </aside>
+    <section aria-label="Match review">
+      <p id="notice" role="status"></p>
+      <p id="empty">Your recorded and imported matches will appear in the library.</p>
+      <div id="review" hidden>
+        <h2 id="match-title">Match review</h2>
+        <p id="match-status"></p>
+        <button id="retry" hidden>Run analysis again</button>
+        <video id="video" controls preload="metadata" hidden></video>
+        <div class="timeline-heading">
+          <h3>Timeline <span id="count"></span></h3>
+          <label>Show <select id="filter"><option value="all">All moments</option><option value="combat">Personal combat</option><option value="structure">Structures</option><option value="objective">Neutral objectives</option></select></label>
+        </div>
+        <ol id="events"></ol>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

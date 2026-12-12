@@ -1,0 +1,15 @@
+{:version "english-1080p-candidate-1"
+ :live-region [0.18 0.00 0.64 0.32]
+ :event-region [0.08 0.04 0.84 0.48]
+ :start-patterns ["(?m)^\\s*\\d{1,2}\\s*:\\s*[0-5]\\d\\s*$" "(?im)\\b(?:k/d/a|\\d{1,2}\\s*/\\s*\\d{1,2}\\s*/\\s*\\d{1,2})\\b"]
+ :end-patterns ["(?im)^\\s*(victory|defeat|match results|post.match)\\s*[!]?\\s*$"]
+ :lobby-patterns ["(?im)^\\s*(play|conquest|requeue|return to lobby)\\s*$"]
+ :rules
+ [{:type "kill" :pattern "(?i)\\byou (?:have )?(?:slain|killed|eliminated)\\b.*"}
+  {:type "death" :pattern "(?i)\\byou (?:were|have been) (?:slain|killed|eliminated)\\b.*"}
+  {:type "assist" :pattern "(?im)^\\s*(?:you (?:have )?assisted\\b.*|assist[! ]*)$"}
+  {:type "tower" :pattern "(?i)\\b(?:tower\\s+(?:was |has been )?(?:destroyed|fallen)|destroyed\\b.*\\btower)\\b"}
+  {:type "phoenix" :pattern "(?i)\\b(?:phoenix\\s+(?:was |has been )?(?:destroyed|fallen)|destroyed\\b.*\\bphoenix)\\b"}
+  {:type "gold-fury" :pattern "(?i)\\b(?:gold|oni|primal) fury\\b.*\\b(?:slain|killed|secured|defeated)\\b|\\b(?:slain|killed|secured|defeated)\\b.*\\b(?:gold|oni|primal) fury\\b"}
+  {:type "fire-giant" :pattern "(?i)\\bfire giant\\b.*\\b(?:slain|killed|secured|defeated)\\b|\\b(?:slain|killed|secured|defeated)\\b.*\\bfire giant\\b"}
+  {:type "pyromancer" :pattern "(?i)\\bpyromancer\\b.*\\b(?:slain|killed|secured|defeated)\\b|\\b(?:slain|killed|secured|defeated)\\b.*\\bpyromancer\\b"}]}
