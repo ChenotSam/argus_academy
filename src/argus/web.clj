@@ -68,6 +68,8 @@
 (def assets
   {"/" ["index.html" "text/html; charset=utf-8"]
    "/timeline.js" ["timeline.js" "text/javascript; charset=utf-8"]
+   "/tiers.js" ["tiers.js" "text/javascript; charset=utf-8"]
+   "/gods.png" ["gods.png" "image/png"]
    "/app.js" ["app.js" "text/javascript; charset=utf-8"]
    "/style.css" ["style.css" "text/css; charset=utf-8"]})
 

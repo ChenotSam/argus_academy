@@ -230,3 +230,36 @@ header { grid-column: 1 / -1; }
   #sections { flex-direction: row; flex-wrap: wrap; padding: .5rem; border-bottom: 1px solid var(--line); }
   #sections button { padding: .5rem; font-size: .85rem; }
 }
+
+#tier-board { --tile: clamp(44px, 5vw, 64px); display: grid; gap: 4px; }
+.tier-tools { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; margin: 1rem 0 .65rem; }
+.tier-tools form, .tier-saved { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .4rem; max-width: 100%; }
+.tier-tools label { grid-column: 1 / -1; font-size: .85rem; }
+.tier-saved select { width: 13rem; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.tier-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+#tier-status:empty { display: none; }
+.tier-row { display: grid; grid-template-columns: clamp(5rem, 13vw, 9rem) minmax(0, 1fr); gap: 4px; background: #222528; border-radius: .4rem; }
+.tier-caption { display: grid; grid-template-rows: 1fr auto; border-radius: .4rem; }
+.tier-label { padding: .25rem; font-weight: 750; overflow-wrap: anywhere; }
+.tier-caption .tier-label { color: #151719; background: var(--tier-color); }
+.tier-rename { padding: .2rem; font-size: .8rem; }
+.tier-row:nth-child(6n+1) { --tier-color: #ff8888; }
+.tier-row:nth-child(6n+2) { --tier-color: #ffb579; }
+.tier-row:nth-child(6n+3) { --tier-color: #f4d779; }
+.tier-row:nth-child(6n+4) { --tier-color: #a7db92; }
+.tier-row:nth-child(6n+5) { --tier-color: #87c7eb; }
+.tier-row:nth-child(6n+6) { --tier-color: #bca5ed; }
+.tier-portraits { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: calc(var(--tile) + 8px); padding: 4px; }
+.tier-pool { display: block; margin-top: .65rem; padding: 8px; }
+.tier-pool .tier-label { width: 100%; padding: .45rem; text-align: left; }
+.tier-pool .tier-portraits { padding: 0; min-height: 0; }
+#tier-editor { width: min(24rem, calc(100% - 2rem)); padding: 1rem; color: inherit; background: #222528; border: 1px solid var(--line); border-radius: .4rem; }
+#tier-editor::backdrop { background: rgb(0 0 0 / .65); }
+#tier-editor input { margin: .3rem 0 .75rem; }
+#tier-editor .tier-actions { justify-content: flex-end; }
+.god-tile { width: var(--tile); height: var(--tile); padding: 0; border: 0; background: url(/gods.png) no-repeat; background-size: 1000% 1000%; cursor: grab; }
+.god-tile:hover, .tier-label:hover { box-shadow: inset 0 0 0 2px white; }
+.god-tile[aria-pressed="true"], .tier-row.drop-target { outline: 3px solid var(--accent); }
+.role-filters { display: flex; flex-wrap: wrap; gap: .35rem; width: 100%; margin: .25rem 0 .5rem; }
+.role-filters button { padding: .35rem .8rem; font-size: .9rem; }
+.role-filters button[aria-pressed="true"] { color: #151719; background: var(--accent); border-color: var(--accent); font-weight: 650; }
