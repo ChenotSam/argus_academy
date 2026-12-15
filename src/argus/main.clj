@@ -1,6 +1,7 @@
 (ns argus.main
   (:gen-class)
   (:require [argus.capture :as capture]
+            [argus.decision :as decision]
             [argus.media :as media]
             [argus.store :as store]
             [argus.web :as web]
@@ -32,9 +33,16 @@
    :game-process-pattern "(?i)(?:^|[/\\\\])smite(?:2|-win64-shipping|2-win64-shipping)\\.exe$"
    :recordings (str (io/file home "recordings"))
    :minimum-free-bytes (* 2 1024 1024 1024)
+   :scan-fps 2
    :ffmpeg "ffmpeg"
    :ffprobe "ffprobe"
-   :tesseract "tesseract"})
+   :objective-respawn-seconds decision/objective-respawn-seconds
+   :decision-concurrency 4
+   :decision-max-requests 6000
+   :tower-threshold decision/tower-threshold
+   :decision-threshold 0.8
+   :post-match-buffer-seconds 25
+   :live-decisions false})
 
 (defn load-config! [home config-file]
   (when-not (.exists config-file)
@@ -42,7 +50,15 @@
       (when-not capture/windows?
         (Files/setPosixFilePermissions (.toPath config-file) (PosixFilePermissions/fromString "rw-------")))
       (spit config-file (with-out-str (pprint/pprint (defaults home))))))
-  (merge (defaults home) (edn/read-string (slurp config-file))))
+  (let [config (merge (defaults home) (edn/read-string (slurp config-file)))
+        timers (:objective-respawn-seconds config)]
+    (when-not (nat-int? (:post-match-buffer-seconds config))
+      (throw (ex-info "Set :post-match-buffer-seconds to a nonnegative whole number." {})))
+    (when-not (and (number? (:tower-threshold config)) (<= 0 (:tower-threshold config) 1))
+      (throw (ex-info "Set :tower-threshold between 0 and 1." {})))
+    (when-not (and (map? timers) (every? pos-int? (vals timers)))
+      (throw (ex-info "Set :objective-respawn-seconds to a map of positive whole seconds." {})))
+    config))
 
 (defn analysis-worker! [{:keys [db] :as app}]
   (future
@@ -74,16 +90,17 @@
                                          (into-array StandardOpenOption
                                                      [StandardOpenOption/CREATE StandardOpenOption/WRITE]))]
       (let [lock (try (.tryLock channel) (catch OverlappingFileLockException _ nil))
-            config (load-config! home config-file)]
+            config (assoc (load-config! home config-file)
+                          :development-mode? (boolean (some #{"--dev"} args)))]
         (if-not lock
           (when-not (some #{"--background"} args) (browse! (:review-port config)))
           (with-open [_ lock]
             (.mkdirs library)
             (.mkdirs (io/file (:recordings config)))
             (let [app {:config config :config-path (str config-file) :library library
-                       :hud (media/profile (:hud-profile config))
                        :db (str (io/file home "matches.sqlite"))
                        :status (atom {:state "starting" :message "Starting Argus Academy."})
+                       :progress (atom nil)
                        :command (atom nil)}]
               (store/initialize! (:db app))
               (let [{:keys [port server executor]} (web/start-server! app (:review-port config))

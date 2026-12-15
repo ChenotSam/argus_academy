@@ -1,13 +1,18 @@
 (ns argus.web
-  (:require [argus.store :as store]
+  (:require [argus.media :as media]
+            [argus.decision :as decision]
+            [argus.store :as store]
             [clojure.data.json :as json]
-            [clojure.java.io :as io])
+            [clojure.java.io :as io]
+            [clojure.string :as str])
   (:import [com.sun.net.httpserver HttpExchange HttpHandler HttpServer]
-           [java.io RandomAccessFile]
-           [java.net InetAddress InetSocketAddress]
+           [java.io IOException RandomAccessFile]
+           [java.net InetAddress InetSocketAddress URLDecoder]
            [java.nio.charset StandardCharsets]
-           [java.util UUID]
-           [java.util.concurrent Executors]))
+           [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
+           [java.util LinkedHashMap UUID]
+           [java.util.concurrent Executors Semaphore]))
 
 (defn header [^HttpExchange exchange name]
   (.getFirst (.getRequestHeaders exchange) name))
@@ -62,6 +67,7 @@
 
 (def assets
   {"/" ["index.html" "text/html; charset=utf-8"]
+   "/timeline.js" ["timeline.js" "text/javascript; charset=utf-8"]
    "/app.js" ["app.js" "text/javascript; charset=utf-8"]
    "/style.css" ["style.css" "text/css; charset=utf-8"]})
 
@@ -71,25 +77,120 @@
       (throw (ex-info "Request is too large." {})))
     (json/read-str (String. data StandardCharsets/UTF_8) :key-fn keyword)))
 
-(defn public-match [row]
-  (-> row
-      (assoc :playable (boolean (:playback row)) :retryable (boolean (:source row)))
-      (dissoc :capture_directory :source :playback)))
+(defn match-title [{:keys [title source capture_directory]}]
+  (or title
+      (when (and source (not capture_directory))
+        (let [name (.getName (io/file source))]
+          (when-not (re-matches #"import-\d+\.mp4" name)
+            (str/replace name #"(?i)\.mp4$" ""))))
+      (if capture_directory "SMITE 2 recording" "Imported match")))
 
-(defn post! [{:keys [db command]} exchange uri]
+(defn thumbnail-details [{:keys [id duration_ms playback source]} markers]
+  (when (or playback source)
+    (let [event (first markers)
+          offset (or (:offset_ms event) (min 15000 (quot (or duration_ms 0) 10)))]
+      (cond-> {:url (str "/thumbnail/" id "/" offset) :offset_ms offset}
+        event (assoc :event (select-keys event [:type :first_blood :variant :team :lane :tier]))))))
+
+(defn public-match [row development-mode?]
+  (-> row
+      (assoc :playable (boolean (:playback row))
+             :retryable (and (true? development-mode?)
+                             (boolean (:source row))
+                             (contains? #{"ready" "error"} (:state row)))
+             :title (match-title row)
+             :origin (if (:capture_directory row) "recorded" "imported"))
+      (dissoc :capture_directory :source :playback :preview :capture_end)))
+
+(defn library-state [db progress & [config]]
+  (let [rows (store/matches db)
+        sample (some-> progress deref)
+        queued (reverse (filter #(= "queued" (:state %)) rows))
+        positions (zipmap (map :id queued) (iterate inc 1))]
+    (mapv (fn [{:keys [id state preview detector markers] :as row}]
+            (let [current (or preview row)
+                  timeline (decision/review-timeline (:markers current) config)]
+              (cond-> (assoc (merge (public-match row (:development-mode? config)) timeline)
+                             :thumbnail (thumbnail-details row (:markers timeline)))
+                preview (assoc :incomplete true :detector (:detector preview))
+                (and preview detector)
+                (assoc :previous (assoc (decision/review-timeline markers config) :detector detector))
+                (= state "queued") (assoc :queue_position (positions id))
+                (and (= state "processing") (= id (:id sample)))
+                (assoc :progress (media/progress-at sample (media/now-ms))))))
+          rows)))
+
+(defn queue-import [db config path & [title]]
+  (if-let [error (media/import-error config path)]
+    [400 {:error error}]
+    [202 {:id (store/create! db "queued" path nil title)}]))
+
+(defn uploaded-title [exchange]
+  (when-let [encoded (header exchange "X-Argus-File-Name")]
+    (try
+      (let [title (-> (URLDecoder/decode encoded StandardCharsets/UTF_8)
+                      (str/split #"[/\\]") last
+                      (str/replace #"(?i)\.mp4$" "")
+                      (str/replace #"[\p{Cntrl}]" " ")
+                      str/trim)]
+        (when-not (str/blank? title) (subs title 0 (min 200 (count title)))))
+      (catch IllegalArgumentException _ nil))))
+
+(defn import-video-file [{:keys [db config library]} ^HttpExchange exchange]
+  (let [length (some-> (header exchange "Content-Length") parse-long)]
+    (cond
+      (not (and length (pos? length)))
+      [400 {:error "Choose a nonempty MP4 file."}]
+
+      (> length (.getUsableSpace (io/file library)))
+      [507 {:error "There is not enough disk space for the library copy."}]
+
+      :else
+      (let [target (Files/createTempFile (.toPath (io/file library))
+                                         "import-" ".mp4" (make-array FileAttribute 0))
+            queued? (volatile! false)]
+        (try
+          (let [copied (with-open [in (.getRequestBody exchange)
+                                   out (Files/newOutputStream target (make-array java.nio.file.OpenOption 0))]
+                         (.transferTo in out))]
+            (if (= length copied)
+              (let [[status result] (queue-import db config (str (.toAbsolutePath target))
+                                                  (uploaded-title exchange))]
+                (vreset! queued? (= status 202))
+                [status result])
+              [400 {:error "The video copy was incomplete. Try again."}]))
+          (catch IOException _
+            [500 {:error "Could not finish copying the video to the match library."}])
+          (finally
+            (when-not @queued? (Files/deleteIfExists target))))))))
+
+(defn post! [{:keys [db command config] :as app} exchange uri]
   (case uri
+    "/api/import-file"
+    (let [[status result] (import-video-file app exchange)]
+      (json! exchange status result))
+
     "/api/import"
     (let [input (:path (post-body exchange))
           file (when (string? input) (io/file input))]
-      (if (and file (.isAbsolute file) (.isFile file))
-        (json! exchange 202 {:id (store/create! db "queued" (.getCanonicalPath file) nil)})
+      (if (and file (.isAbsolute file) (.isFile file) (.canRead file))
+        (let [[status result] (queue-import db config (.getCanonicalPath file))]
+          (json! exchange status result))
         (json! exchange 400 {:error "Enter the absolute path to a readable local video."})))
 
-    "/api/retry"
+    "/api/remove"
     (let [id (:id (post-body exchange))]
-      (if (and (string? id) (store/retry! db id))
-        (json! exchange 202 {:id id})
-        (json! exchange 409 {:error "This match cannot be queued for analysis."})))
+      (if (and (string? id) (store/remove-match! db id))
+        (json! exchange 200 {:removed true})
+        (json! exchange 409 {:error "This match is busy or has already been removed."})))
+
+    "/api/retry"
+    (if (true? (:development-mode? config))
+      (let [id (:id (post-body exchange))]
+        (if (and (string? id) (store/retry! db id))
+          (json! exchange 202 {:id id})
+          (json! exchange 409 {:error "This match cannot be queued for analysis."})))
+      (json! exchange 403 {:error "Running analysis again requires development mode."}))
 
     ("/api/start" "/api/stop")
     (if (compare-and-set! command nil (if (= uri "/api/start") :start :stop))
@@ -98,8 +199,37 @@
 
     (json! exchange 404 {:error "Page not found."})))
 
+(defn thumbnail-bytes [{:keys [config ^LinkedHashMap thumbnails ^Semaphore thumbnail-workers]} file offset]
+  (let [key [(.getPath file) (.lastModified file) (.length file) offset]
+        pending (locking thumbnails
+                  (or (.get thumbnails key)
+                      (let [result (delay
+                                     (.acquire thumbnail-workers)
+                                     (try
+                                       (let [bytes (media/thumbnail! config (.getPath file) offset)]
+                                         (when (pos? (alength ^bytes bytes)) bytes))
+                                       (catch Exception _ nil)
+                                       (finally (.release thumbnail-workers))))]
+                        (when (>= (.size thumbnails) 128)
+                          (let [entries (.iterator (.keySet thumbnails))]
+                            (.next entries)
+                            (.remove entries)))
+                        (.put thumbnails key result)
+                        result)))]
+    @pending))
+
+(defn serve-thumbnail! [{:keys [db] :as app} exchange id offset]
+  (let [{:keys [playback source duration_ms]} (store/match-by-id db id)
+        file (some (fn [path] (when (and path (.isFile (io/file path))) (io/file path)))
+                   [playback source])]
+    (if-let [bytes (when (and file (<= offset (or duration_ms 0)))
+                     (thumbnail-bytes app file offset))]
+      (send-bytes! exchange 200 "image/jpeg" bytes)
+      (json! exchange 404 {:error "Preview unavailable."}))))
+
 (defn route! [{:keys [db status token port config-path] :as app} ^HttpExchange exchange]
   (let [uri (.getPath (.getRequestURI exchange))
+        [_ thumbnail-id offset] (re-matches #"/thumbnail/([0-9a-f-]{36})/(\d{1,12})" uri)
         method (.getRequestMethod exchange)]
     (cond
       (not= (str "127.0.0.1:" port) (header exchange "Host"))
@@ -115,10 +245,12 @@
 
       (= uri "/api/state")
       (json! exchange 200 {:token token :capture @status :config_path config-path
-                           :matches (mapv public-match (store/matches db))})
+                           :matches (library-state db (:progress app) (:config app))})
 
       (re-matches #"/video/[0-9a-f-]{36}" uri)
       (serve-video! exchange (:playback (store/match-by-id db (subs uri 7))))
+
+      thumbnail-id (serve-thumbnail! app exchange thumbnail-id (parse-long offset))
 
       (contains? assets uri)
       (let [[resource mime] (assets uri)]
@@ -130,7 +262,8 @@
 (defn start-server! [app port]
   (let [server (HttpServer/create (InetSocketAddress. (InetAddress/getByName "127.0.0.1") port) 32)
         executor (Executors/newVirtualThreadPerTaskExecutor)
-        app (assoc app :port (.getPort (.getAddress server)) :token (str (UUID/randomUUID)))]
+        app (assoc app :port (.getPort (.getAddress server)) :token (str (UUID/randomUUID))
+                   :thumbnails (LinkedHashMap. 16 0.75 true) :thumbnail-workers (Semaphore. 2))]
     (.createContext server "/"
                     (reify HttpHandler
                       (handle [_ exchange]

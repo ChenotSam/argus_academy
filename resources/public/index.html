@@ -5,36 +5,107 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Argus Academy</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/timeline.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header>
-    <div><h1>Argus Academy</h1><p id="capture" role="status">Connecting to the capture watcher…</p></div>
+    <button id="library-toggle" aria-controls="library" aria-current="page">Library</button><div class="brand"><h1>Argus Academy</h1><p id="capture" role="status">Connecting to the capture watcher…</p></div>
     <div class="actions"><button id="start">Start recording</button><button id="stop">Stop</button></div>
   </header>
   <main>
-    <aside>
-      <h2>Match library</h2>
-      <form id="import">
-        <label for="path">Local video path</label>
-        <div class="import-controls"><input id="path" required placeholder="/path/to/match.mkv"><button>Import</button></div>
-      </form>
-      <ul id="matches"></ul>
-      <details><summary>Capture setup</summary><p>Edit this file and restart Argus Academy.</p><code id="config"></code></details>
-    </aside>
-    <section aria-label="Match review">
-      <p id="notice" role="status"></p>
-      <p id="empty">Your recorded and imported matches will appear in the library.</p>
-      <div id="review" hidden>
-        <h2 id="match-title">Match review</h2>
-        <p id="match-status"></p>
-        <button id="retry" hidden>Run analysis again</button>
-        <video id="video" controls preload="metadata" hidden></video>
-        <div class="timeline-heading">
-          <h3>Timeline <span id="count"></span></h3>
-          <label>Show <select id="filter"><option value="all">All moments</option><option value="combat">Personal combat</option><option value="structure">Structures</option><option value="objective">Neutral objectives</option></select></label>
+    <p id="notice" role="status"></p>
+    <section id="library" aria-labelledby="library-title">
+      <div class="library-heading">
+        <h2 id="library-title" tabindex="-1">Match library</h2>
+        <details id="library-import">
+          <summary>Import video</summary>
+          <div class="import-panel">
+            <form id="import-file">
+              <label for="recording-file">Match recording</label>
+              <input type="file" id="recording-file" accept=".mp4,video/mp4" required aria-describedby="formats">
+              <div class="import-controls"><button type="submit" disabled>Import</button></div>
+            </form>
+            <p id="formats">MP4 with H.264 video and optional AAC-LC audio. Argus keeps a local copy. Analysis may incur API charges.</p>
+            <details>
+              <summary>Import by path</summary>
+              <form id="import">
+                <label for="path">Absolute MP4 path</label>
+                <input id="path" required pattern=".*[.][mM][pP]4" title="Choose an MP4 file" placeholder="/path/to/match.mp4">
+                <div class="import-controls"><button type="submit" disabled>Import</button></div>
+              </form>
+            </details>
+            <p id="import-status" role="status"></p>
+          </div>
+        </details>
+      </div>
+      <div id="library-filters" class="library-filters" role="group" aria-label="Match source">
+        <button type="button" data-origin="all" aria-pressed="true">All videos</button>
+        <button type="button" data-origin="imported" aria-pressed="false">Imported</button>
+        <button type="button" data-origin="recorded" aria-pressed="false">Recorded</button>
+      </div>
+      <p id="empty" class="library-empty" hidden></p>
+      <ul id="matches" class="match-grid"></ul>
+      <details class="library-setup"><summary>Capture setup</summary><p>Edit this file and restart Argus Academy.</p><code id="config"></code></details>
+    </section>
+    <section id="review-page" aria-label="Match review" hidden>
+      <div id="review">
+        <div class="match-heading">
+          <h2 id="match-title" tabindex="-1">Match review</h2>
+          <span id="match-status"></span>
+          <div class="actions">
+            <button id="retry" hidden>Run analysis again</button>
+            <button id="remove" hidden>Remove from library</button>
+          </div>
         </div>
-        <ol id="events"></ol>
+        <div id="processing" hidden>
+          <div class="progress-heading">
+            <strong id="stage"></strong><span id="percent"></span>
+          </div>
+          <progress id="stage-progress" aria-labelledby="stage"></progress>
+          <div class="progress-heading">
+            <span id="position"></span><span id="elapsed"></span>
+          </div>
+          <p id="estimate"></p>
+        </div>
+        <video id="video" controls preload="metadata" hidden></video>
+        <div class="review-status">
+          <span id="timeline-status" role="status"></span>
+          <label id="previous-choice" hidden><input type="checkbox" id="previous"> Show last completed timeline</label>
+        </div>
+        <div id="editor" hidden>
+          <div class="timeline-heading">
+            <h3>Timeline <span id="count"></span></h3>
+            <div class="actions transport">
+              <button id="prev-event" title="Previous event (Shift + Left)" aria-label="Previous event">◀</button>
+              <output id="clock"></output>
+              <button id="next-event" title="Next event (Shift + Right)" aria-label="Next event">▶</button>
+            </div>
+            <div class="actions tools">
+              <label>Pre-roll <select id="pre-roll"><option value="0">Off</option><option value="3">3s</option><option value="5" selected>5s</option><option value="10">10s</option><option value="15">15s</option></select></label>
+              <select id="filter" aria-label="Event category"><option value="all">All events</option><option value="combat">Combat</option><option value="structure">Structures</option><option value="objective">Objectives</option><option value="match">Match end</option></select>
+              <details id="track-menu"><summary>Tracks</summary><div id="track-options"></div></details>
+              <div class="actions zoom-controls">
+                <button id="zoom-out" aria-label="Zoom out">−</button>
+                <button id="zoom-fit" title="Fit entire recording">1×</button>
+                <button id="zoom-in" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="track-grid">
+            <div id="track-names"></div>
+            <div id="viewport">
+              <div id="lanes" role="group" aria-label="Match timeline"></div>
+            </div>
+            <div id="cluster" hidden role="group" aria-label="Nearby events"></div>
+          </div>
+          <p id="selection-hint">Select an event to review it, or drag across a track to seek.</p>
+          <ol id="events"></ol>
+        </div>
+        <details id="tower-review" hidden>
+          <summary id="tower-summary"></summary>
+          <ol id="tower-candidates"></ol>
+        </details>
       </div>
     </section>
   </main>

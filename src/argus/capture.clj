@@ -1,5 +1,6 @@
 (ns argus.capture
-  (:require [argus.media :as media]
+  (:require [argus.decision :as decision]
+            [argus.media :as media]
             [argus.obs :as obs]
             [argus.store :as store]
             [clojure.java.io :as io]
@@ -124,6 +125,17 @@
    :count (if (= previous cue) (inc count) 1)
    :armed? (or armed? (= cue :lobby))})
 
+(defn end-trigger [previous cue elapsed buffer-seconds]
+  (let [titan? (and (= :titan (:previous previous)) (#{:titan :end} cue))
+        results? (and (= :end cue (:previous previous)) (>= (:count previous) 2))]
+    (when (or titan? results?)
+      (let [offset (if titan? (:offset previous) elapsed)]
+        {:kind (if titan? "titan" "results") :offset_ms offset
+         :stop_ms (+ offset (* 1000 buffer-seconds))}))))
+
+(defn remaining-buffer [ending elapsed]
+  (when ending (max 0 (- (:stop_ms ending) elapsed))))
+
 (defn obs-running? []
   (with-open [processes (ProcessHandle/allProcesses)]
     (boolean
@@ -145,7 +157,7 @@
       (.redirectError builder java.lang.ProcessBuilder$Redirect/DISCARD)
       (.start builder))))
 
-(defn watcher! [{:keys [config db hud command] :as app}]
+(defn watcher! [{:keys [config db command] :as app}]
   (future
     (let [connection (atom nil)
           history (atom {:armed? true})
@@ -159,7 +171,9 @@
               (reset! last-process-check tick-start)
               (reset! game? (game-running? config)))
             (let [action (first (swap-vals! command (constantly nil)))
-                  recovering? (seq (store/capture-rows db))]
+                  row (first (store/capture-rows db))
+                  recovering? (some? row)
+                  ending (store/capture-end row)]
               (cond
                 (not (seq (:password config)))
                 (publish! app "setup" "Set the OBS WebSocket password in config.edn and restart Argus.")
@@ -176,26 +190,41 @@
                                         (when @game? (boot-obs! config last-launch))
                                         (throw e))))
                       output (obs/request! socket "GetRecordStatus")
+                      elapsed (long (or (:outputDuration output) 0))
+                      remaining (remaining-buffer ending elapsed)
                       low-space? (and recovering? (not (enough-space? config)))
                       force-stop? (or (= action :stop) (not @game?) low-space?)
-                      image (when (and (not force-stop?) (or recovering? (not (:outputActive output))))
+                      image (when (and (not ending) (not force-stop?) (or recovering? (not (:outputActive output))))
                               (try (screenshot! socket (:obs-source config))
                                    (catch clojure.lang.ExceptionInfo e
                                      (when-not (:rejected (ex-data e)) (throw e)))))
                       usable-frame? (and image (not (media/blank-frame? image)))
-                      observation (when (and usable-frame? (not= action :start))
-                                    (try {:cue (media/screen-state hud (media/ocr! config image (:live-region hud)) image)}
+                      observation (when (and (:live-decisions config) usable-frame? (not= action :start))
+                                    (try {:cue (decision/screen! image)}
                                          (catch Exception e {:error (ex-message e)})))
                       cue (:cue observation)
-                      {:keys [count armed?]} (swap! history transition cue)
-                      ending? (and (= cue :end) (>= count 3))
-                      result (reconcile! app socket output (or force-stop? ending?) force-stop?)]
+                      previous @history
+                      {:keys [count armed?]} (swap! history #(assoc (transition % cue)
+                                                                  :id (:id row) :offset elapsed))
+                      due? (and remaining (zero? remaining))
+                      result (reconcile! app socket output (or force-stop? due?) force-stop?)
+                      trigger (when (and (= result :recording) (not ending)
+                                         (= (:id row) (:id previous)))
+                                (end-trigger previous cue elapsed (:post-match-buffer-seconds config 25)))]
                   (cond
                     (= :finished result)
                     (do (swap! history assoc :armed? false)
                         (publish! app "idle" (if low-space?
                                                "Recording stopped because disk space is low."
-                                               "Recording stopped. Waiting for the next lobby.")))
+                                               "Recording stopped.")))
+
+                    (and (= :recording result) (or ending trigger))
+                    (let [scheduled (or ending trigger)
+                          left (remaining-buffer scheduled elapsed)]
+                      (when trigger (store/schedule-end! db (:id row) trigger))
+                      (publish! app "recording"
+                                (str (if (= "titan" (:kind scheduled)) "Titan destroyed." "Match ended.")
+                                     " Recording stops in " (quot (+ left 999) 1000) "s.")))
 
                     (and (= :recording result) (:error observation))
                     (publish! app "recording" (str "Recording. HUD detection failed. " (:error observation)))
@@ -216,7 +245,7 @@
                     (publish! app "error" (str "HUD detection failed. " (:error observation)))
 
                     :else
-                    (publish! app "idle" "Watching for a Conquest match.")))
+                    (publish! app "idle" (if (:live-decisions config) "Watching for a Conquest match." "Ready. Press Start recording to capture a match."))))
 
                 :else
                 (do (obs/close! @connection)

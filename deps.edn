@@ -1,9 +1,16 @@
 {:paths ["src" "resources"]
  :deps {org.clojure/clojure {:mvn/version "1.12.8"}
+        http-kit/http-kit {:mvn/version "2.8.1"}
         org.clojure/data.json {:mvn/version "2.5.2"}
         org.xerial/sqlite-jdbc {:mvn/version "3.46.1.0"}
         org.slf4j/slf4j-nop {:mvn/version "2.0.16"}}
- :aliases {:run {:main-opts ["-m" "argus.main"]}
+ :aliases {:verify {:main-opts ["-m" "argus.verifier"]}
+           :run {:main-opts ["-m" "argus.main"]}
+           :record-prototype
+           {:extra-deps {org.freedesktop.gstreamer/gst1-java-core {:mvn/version "1.4.0"}
+                         net.java.dev.jna/jna {:mvn/version "5.19.1"}
+                         net.java.dev.jna/jna-platform {:mvn/version "5.19.1"}}
+            :main-opts ["-m" "argus.gst-prototype"]}
            :test {:jvm-opts ["-Djava.awt.headless=true"] :extra-paths ["test"] :main-opts ["-m" "argus.test-runner"]}
            :build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.11"}}
                    :ns-default build}}}

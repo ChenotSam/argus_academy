@@ -1,0 +1,10 @@
+{
+  "model": "simulated",
+  "choices": [
+    {
+      "message": {
+        "content": "{\"verdict\": \"rejected\", \"events\": []}"
+      }
+    }
+  ]
+}

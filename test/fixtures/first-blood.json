@@ -1,0 +1,10 @@
+{
+  "model": "simulated",
+  "choices": [
+    {
+      "message": {
+        "content": "{\"verdict\": \"confirmed\", \"events\": [{\"event_type\": \"elimination\", \"evidence_frame_id\": \"03\", \"first_blood\": true, \"local_death\": false, \"killer\": \"Inbowned\", \"victim\": \"NotImBubbles\"}]}"
+      }
+    }
+  ]
+}

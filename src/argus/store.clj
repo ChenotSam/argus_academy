@@ -38,24 +38,49 @@
       id TEXT PRIMARY KEY, created TEXT NOT NULL, state TEXT NOT NULL,
       source TEXT, playback TEXT, duration_ms INTEGER, detector TEXT,
       markers TEXT, error TEXT, capture_directory TEXT, partial INTEGER DEFAULT 0)")
-    (execute! conn "UPDATE matches SET state='error', error='Analysis interrupted. Retry from the saved recording.' WHERE state='processing'")))
+    ;; Keep the last successful timeline intact until its replacement commits.
+    (when-not (some #(= "preview" (:name %)) (query conn "PRAGMA table_info(matches)"))
+      (execute! conn "ALTER TABLE matches ADD COLUMN preview TEXT"))
+    (when-not (some #(= "capture_end" (:name %)) (query conn "PRAGMA table_info(matches)"))
+      (execute! conn "ALTER TABLE matches ADD COLUMN capture_end TEXT"))
+    (when-not (some #(= "title" (:name %)) (query conn "PRAGMA table_info(matches)"))
+      (execute! conn "ALTER TABLE matches ADD COLUMN title TEXT"))
+    (execute! conn "CREATE TABLE IF NOT EXISTS frame_decisions (
+      video_sha256 TEXT NOT NULL, detector_sha256 TEXT NOT NULL, offset_ms INTEGER NOT NULL,
+      model TEXT NOT NULL, prompt_version TEXT NOT NULL, response_json TEXT NOT NULL,
+      created TEXT NOT NULL, PRIMARY KEY(video_sha256, detector_sha256, offset_ms))")
+    (execute! conn "CREATE TABLE IF NOT EXISTS completed_scans (
+      video_sha256 TEXT NOT NULL, detector_sha256 TEXT NOT NULL, fps INTEGER NOT NULL,
+      offsets_json TEXT NOT NULL, PRIMARY KEY(video_sha256, detector_sha256, fps))")
+    (execute! conn "UPDATE matches SET state='error', error='Analysis interrupted.' WHERE state='processing'")))
 
-(defn create! [db state source capture-directory]
+(defn create! [db state source capture-directory & [title]]
   (let [id (str (UUID/randomUUID))]
     (with-open [conn (connection db)]
-      (execute! conn "INSERT INTO matches (id, created, state, source, capture_directory)
-                      VALUES (?, ?, ?, ?, ?)"
-                id (str (Instant/now)) state source capture-directory))
+      (execute! conn "INSERT INTO matches (id, created, state, source, capture_directory, title)
+                      VALUES (?, ?, ?, ?, ?, ?)"
+                id (str (Instant/now)) state source capture-directory title))
     id))
 
 (defn matches [db]
   (with-open [conn (connection db)]
-    (mapv #(update % :markers (fn [value] (if value (json/read-str value :key-fn keyword) [])))
+    (mapv (fn [row]
+            (-> row
+                (update :markers #(if % (json/read-str % :key-fn keyword) []))
+                (update :preview #(when % (json/read-str % :key-fn keyword)))))
           (query conn "SELECT * FROM matches ORDER BY created DESC"))))
 
 (defn match-by-id [db id]
   (with-open [conn (connection db)]
     (first (query conn "SELECT * FROM matches WHERE id=?" id))))
+
+(defn capture-end [row]
+  (when-let [value (:capture_end row)] (json/read-str value :key-fn keyword)))
+
+(defn schedule-end! [db id ending]
+  (with-open [conn (connection db)]
+    (execute! conn "UPDATE matches SET capture_end=? WHERE id=? AND capture_end IS NULL
+                    AND state IN ('starting','recording')" (json/write-str ending) id)))
 
 (defn capture-rows [db]
   (with-open [conn (connection db)]
@@ -70,9 +95,14 @@
     (execute! conn "UPDATE matches SET source=?, partial=?, state='queued', error=NULL WHERE id=?"
               source (if partial? 1 0) id)))
 
+(defn save-preview! [db id detector markers]
+  (with-open [conn (connection db)]
+    (execute! conn "UPDATE matches SET preview=? WHERE id=? AND state='processing'"
+              (json/write-str {:detector detector :markers markers}) id)))
+
 (defn finish! [db id playback duration version markers]
   (with-open [conn (connection db)]
-    (execute! conn "UPDATE matches SET playback=?, duration_ms=?, detector=?, markers=?, state='ready', error=NULL WHERE id=?"
+    (execute! conn "UPDATE matches SET playback=?, duration_ms=?, detector=?, markers=?, preview=NULL, state='ready', error=NULL WHERE id=?"
               playback duration version (json/write-str markers) id)))
 
 (defn save-playback! [db id playback duration]
@@ -83,3 +113,7 @@
   (with-open [conn (connection db)]
     (pos? (execute! conn "UPDATE matches SET state='queued', error=NULL
                           WHERE id=? AND source IS NOT NULL AND state IN ('ready', 'error')" id))))
+
+(defn remove-match! [db id]
+  (with-open [conn (connection db)]
+    (pos? (execute! conn "DELETE FROM matches WHERE id=? AND state IN ('ready', 'error')" id))))
