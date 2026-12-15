@@ -88,11 +88,38 @@ function createTimeline({ element, video, timestamp, frameTime, eventLabel, perc
     sync(true);
   }
 
+  // Filled silhouettes with cutouts that stay legible at timeline scale.
+  const icons = {
+    kill: 'M22 2L20 9L10 17L13 20L11 22L7 18L3 22L1 20L5 16L2 13L4 11L7 14L15 4Z',
+    death: 'M6 17A9 9 0 1 1 18 17V22H15V19H13V22H11V19H9V22H6ZM5 11a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M13 11a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+    assist: 'M8 2H16V8H22V16H16V22H8V16H2V8H8Z',
+    elimination: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0 -20M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0 -14M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0 -8',
+    tower: 'M3 2H7V6H10V2H14V6H17V2H21V9L18 11L20 22H14V16H10V22H4L6 11L3 9Z',
+    phoenix: 'M12 22L8 16L3 13L7 12L1 8L6 9L1 2L10 8L11 12L12 5L16 4L18 7H15L14 11L23 2L20 9L23 8L17 13L21 12L16 17Z',
+    'gold-fury': 'M1 3L9 6L12 2L15 6L23 3L21 9L16 10L21 11L18 15H15L12 22L9 15H6L3 11L8 10L3 9ZM9 10L12 15L15 10L12 7Z',
+    'fire-giant': 'M2 16V10L5 4L7 9L12 0L16 8L20 3L22 11V16L19 15L18 22H6L5 15ZM5 10L10 12V15L5 13ZM19 10L14 12V15L19 13ZM8 17H16V19H8Z',
+    pyromancer: 'M1 1Q1 8 5 11L1 10L6 16L7 19L12 23L17 19L18 16L23 10L19 11Q23 8 23 1Q20 6 15 7L12 5L9 7Q4 6 1 1ZM5 11L11 13L10 16L7 15ZM19 11L13 13L14 16L17 15ZM10 18L12 21L14 18Z',
+    titan: 'M2 5L8 10L12 2L16 10L22 5L19 17H5ZM5 19H19V22H5Z'
+  };
+
+  function eventIcon(type) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'event-icon track-' + type);
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', icons[type]);
+    path.setAttribute('fill-rule', 'evenodd');
+    svg.append(path);
+    return svg;
+  }
+
   function openGroup(dot) {
     const bounds = dot.getBoundingClientRect();
     const grid = viewport.parentElement.getBoundingClientRect();
     popup.replaceChildren(...dot.events.map(m => {
       const button = node('button', label(m));
+      button.prepend(eventIcon(m.type));
       button.onclick = () => { choose(m); dot.focus({preventScroll: true}); };
       return button;
     }));
@@ -141,7 +168,13 @@ function createTimeline({ element, video, timestamp, frameTime, eventLabel, perc
       }
       for (const group of groups) {
         const many = group.events.length > 1;
-        const dot = node('button', many ? group.events.length : '', many ? 'cue multiple' : 'cue');
+        const type = group.events[0].type;
+        const mixed = group.events.some(m => m.type !== type);
+        const dot = node('button', mixed ? group.events.length : null, mixed ? 'cue multiple mixed' : 'cue');
+        if (!mixed) {
+          dot.append(eventIcon(type));
+          if (many) dot.append(node('span', group.events.length, 'cue-count'));
+        }
         dot.events = group.events;
         dot.style.left = group.x + 'px';
         dot.title = many ? group.events.length + ' nearby events · ' + timestamp(group.events[0].offset_ms)
