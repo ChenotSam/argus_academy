@@ -6,8 +6,8 @@ Argus watches for SMITE 2, controls a dedicated OBS recording setup, and turns c
 
 Install JDK 25, Clojure CLI 1.12.8.1686, OBS Studio with WebSocket requests including `SetRecordDirectory`, FFmpeg with `libx264`, and Tesseract with English language data. Put `ffmpeg`, `ffprobe`, and `tesseract` on the PATH or set their absolute executable paths in the generated configuration.
 
-```shell
-clojure -M:test
+```fish
+read --silent --global --export --prompt-str 'OpenRouter API key ' OPENROUTER_API_KEY
 clojure -M:run
 ```
 
