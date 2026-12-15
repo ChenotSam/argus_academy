@@ -246,7 +246,7 @@ function createTimeline({ element, video, timestamp, frameTime, eventLabel, perc
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { popup.hidden = true; menu.open = false; }
-    if (!duration || !e.target.closest || e.altKey || e.ctrlKey || e.metaKey ||
+    if (element('review-page').hidden || !duration || !e.target.closest || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest('input, select, textarea, [contenteditable], video')) return;
     switch (e.key.toLowerCase()) {
       case ' ':

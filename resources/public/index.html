@@ -10,10 +10,33 @@
 </head>
 <body>
   <header>
-    <button id="library-toggle" aria-controls="library" aria-current="page">Library</button><div class="brand"><h1>Argus Academy</h1><p id="capture" role="status">Connecting to the capture watcher…</p></div>
+    <div class="brand"><h1>Argus Academy</h1><p id="capture" role="status">Connecting to the capture watcher…</p></div>
     <div class="actions"><button id="start">Start recording</button><button id="stop">Stop</button></div>
   </header>
+  <nav id="sections" aria-label="Academy">
+    <button id="library-toggle" aria-controls="library" aria-current="page">Library</button>
+    <button aria-controls="tiers">God tier lists</button>
+    <button aria-controls="gods">God dictionary</button>
+    <button aria-controls="draft">5v5 draft simulator</button>
+    <button aria-controls="builds">God builds</button>
+  </nav>
   <main>
+    <section id="tiers" class="academy-page" hidden aria-labelledby="tiers-title">
+      <h2 id="tiers-title" tabindex="-1">God tier lists</h2>
+      <p>Coming soon</p>
+    </section>
+    <section id="gods" class="academy-page" hidden aria-labelledby="gods-title">
+      <h2 id="gods-title" tabindex="-1">God dictionary</h2>
+      <p>Coming soon</p>
+    </section>
+    <section id="draft" class="academy-page" hidden aria-labelledby="draft-title">
+      <h2 id="draft-title" tabindex="-1">5v5 draft simulator</h2>
+      <p>Coming soon</p>
+    </section>
+    <section id="builds" class="academy-page" hidden aria-labelledby="builds-title">
+      <h2 id="builds-title" tabindex="-1">God builds</h2>
+      <p>Coming soon</p>
+    </section>
     <p id="notice" role="status"></p>
     <section id="library" aria-labelledby="library-title">
       <div class="library-heading">

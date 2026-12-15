@@ -15,6 +15,7 @@ const categories = {
 
 let selectedId;
 let libraryOpen = true;
+let activePage = 'library';
 let libraryOrigin = "all";
 let model;
 let priorLibrary;
@@ -232,13 +233,17 @@ function render() {
   const matches = model.matches;
   const match = matches.find(entry => entry.id === selectedId);
   if (!match) libraryOpen = true;
-  element('capture').textContent = model.capture.message;
+  const { message, state } = model.capture;
+  element('capture').textContent = /obs/i.test(message)
+    ? (state === 'blocked' ? 'Recording blocked. Check your recording software.'
+      : 'Recording unavailable. Check your capture setup.')
+    : message;
   element('config').textContent = model.config_path;
   element('start').disabled = ['recording', 'blocked', 'setup'].includes(model.capture.state);
   element('stop').disabled = model.capture.state !== 'recording';
-  element('library').hidden = !libraryOpen;
+  element('library').hidden = !libraryOpen || activePage !== 'library';
   element('review-page').hidden = libraryOpen;
-  element('library-toggle').setAttribute('aria-current', libraryOpen ? 'page' : 'false');
+  element('library-toggle').setAttribute('aria-current', libraryOpen && activePage === 'library' ? 'page' : 'false');
   renderLibrary(matches);
   if (!match) {
     editor.clear();
@@ -369,12 +374,18 @@ async function action(name, body) {
 }
 
 const editor = createTimeline({ element, video, timestamp, frameTime, eventLabel, percent, updateRows });
-element('library-toggle').onclick = () => {
-  if (!model || libraryOpen) return;
+element('sections').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
   video.pause();
   libraryOpen = true;
-  render();
-  element('library-title').focus();
+  activePage = button.getAttribute('aria-controls');
+  element('review-page').hidden = true;
+  for (const item of element('sections').querySelectorAll('button')) {
+    item.setAttribute('aria-current', item === button ? 'page' : 'false');
+    element(item.getAttribute('aria-controls')).hidden = item !== button;
+  }
+  element(activePage + '-title').focus();
 };
 function syncLibraryFilters() {
   for (const button of element('library-filters').querySelectorAll('button')) {
