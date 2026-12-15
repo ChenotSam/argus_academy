@@ -12,6 +12,19 @@ import its output.
 | Test 1080p recording without OBS | [GStreamer recording prototype](#gstreamer-recording-prototype) |
 | Build an installer | [Package and enable capture at sign-in](#package-and-enable-capture-at-sign-in) |
 
+## Match review preview
+
+Choose a match from the library. The **Imported** and **Recorded** filters
+let you narrow the list by source.
+
+![Match library showing five sample matches with gameplay thumbnails and durations](docs/images/match-library.png)
+
+Click an event icon to jump to the action. With **Pre-roll** set to 5 seconds,
+playback starts five seconds before the event. A number on an icon groups nearby
+events of the same type. Click it to choose which one to review.
+
+![Sample match with gameplay above a seven-track timeline showing assists, eliminations, structures, and objectives](docs/images/match-review.png)
+
 ## Quick start
 
 ### 1. Install the prerequisites
