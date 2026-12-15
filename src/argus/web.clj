@@ -178,6 +178,31 @@
           (json! exchange status result))
         (json! exchange 400 {:error "Enter the absolute path to a readable local video."})))
 
+    "/api/clock"
+    (let [{:keys [id clock_offset_ms] :as data} (post-body exchange)]
+      (if (and (string? id) (contains? data :clock_offset_ms)
+               (or (nil? clock_offset_ms) (int? clock_offset_ms))
+               (store/set-clock! db id clock_offset_ms))
+        (json! exchange 200 {:saved true})
+        (json! exchange 400 {:error "Could not update the match clock."})))
+
+    "/api/note"
+    (let [{:keys [id note_id role offset_ms body] :as note} (post-body exchange)]
+      (cond
+        (not (and (string? id) (or (nil? note_id) (pos-int? note_id))
+                  (#{"player" "coach"} role) (nat-int? offset_ms)
+                  (string? body) (not (str/blank? body)) (<= (count body) 4000)))
+        (json! exchange 400 {:error "Check the note, role and timestamp."})
+        (store/save-note! db (update note :body str/trim))
+        (json! exchange 200 {:saved true})
+        :else (json! exchange 409 {:error "Check the match, note and video duration."})))
+
+    "/api/delete-note"
+    (let [{:keys [id note_id]} (post-body exchange)]
+      (if (and (string? id) (pos-int? note_id) (store/delete-note! db id note_id))
+        (json! exchange 200 {:removed true})
+        (json! exchange 409 {:error "This note is no longer available."})))
+
     "/api/remove"
     (let [id (:id (post-body exchange))]
       (if (and (string? id) (store/remove-match! db id))

@@ -264,12 +264,13 @@ function render() {
     element('tower-candidates').replaceChildren();
     element('tower-review').open = false;
   }
+  renderNotes(match);
   renderProgress(match);
   element('previous-choice').hidden = !match.previous;
   if (!match.previous) element('previous').checked = false;
   const previous = element('previous').checked;
   const timeline = previous ? match.previous : match;
-  const { progress, ...review } = match;
+  const { progress, notes, ...review } = match;
   const reviewKey = JSON.stringify([review, filter.value, previous, progress?.stage]);
   if (reviewKey === priorReview) return;
   priorReview = reviewKey;
@@ -308,6 +309,149 @@ function render() {
     limit: 'Outside the 12 highest-ranked tower predictions'
   };
   updateRows(element('tower-candidates'), candidates, match.playable, reasons);
+}
+
+const noteBody = element('note-body');
+const noteRole = element('note-role');
+const noteStatus = element('note-status');
+let noteMatch, editing, pinnedTime, noteKey, clockOffset;
+
+function playheadMs() {
+  return Math.round(video.currentTime * 1000);
+}
+
+function noteTime(ms) {
+  if (clockOffset == null) return frameTime(ms);
+  const game = ms + clockOffset;
+  const seconds = Math.floor(Math.abs(game) / 1000);
+  return (game < 0 ? '−' : '') + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+async function syncClock(offset) {
+  const id = noteMatch;
+  try {
+    await post('clock', {id, clock_offset_ms: offset});
+    await refresh();
+    if (noteMatch === id) element('clock-settings').open = false;
+  } catch (error) {
+    if (noteMatch === id) element('clock-status').textContent = error.message;
+  }
+}
+element('clock-form').onsubmit = event => {
+  event.preventDefault();
+  if (!video.paused) {
+    element('clock-status').textContent = 'Pause the video first.';
+    return;
+  }
+  const value = element('clock-value').value;
+  const [minutes, seconds] = value.replace(/^-/, '').split(':').map(Number);
+  syncClock((value.startsWith('-') ? -1 : 1) * (minutes * 60 + seconds) * 1000 - playheadMs());
+};
+element('clock-reset').onclick = () => syncClock(null);
+
+function updateNoteTime() {
+  const prefix = clockOffset == null ? 'Video ' : 'Game ';
+  element('note-time').textContent = prefix + noteTime(pinnedTime ?? playheadMs());
+  element('note-pin').hidden = pinnedTime == null;
+}
+for (const event of ['timeupdate', 'pause', 'seeked']) video.addEventListener(event, updateNoteTime);
+
+element('note-pin').onclick = () => {
+  pinnedTime = null;
+  updateNoteTime();
+};
+noteBody.oninput = () => {
+  element('note-cancel').hidden = !editing && !noteBody.value;
+  noteStatus.textContent = '';
+};
+
+function resetNote() {
+  editing = pinnedTime = null;
+  noteBody.value = noteStatus.textContent = '';
+  noteRole.disabled = false;
+  element('note-cancel').hidden = true;
+  element('note-save').textContent = 'Save note';
+  updateNoteTime();
+}
+element('note-cancel').onclick = resetNote;
+
+async function changeNote(endpoint, data) {
+  const form = element('note-form');
+  form.inert = true;
+  try {
+    await post(endpoint, data);
+    if (noteMatch !== data.id) return;
+    if (endpoint === 'note' || editing === data.note_id) resetNote();
+    noteStatus.textContent = endpoint === 'note' ? 'Saved' : 'Deleted';
+    await refresh();
+  } catch (error) {
+    if (noteMatch === data.id) noteStatus.textContent = error.message;
+  } finally {
+    form.inert = false;
+  }
+}
+
+element('note-form').onsubmit = event => {
+  event.preventDefault();
+  const body = noteBody.value.trim();
+  if (!body) {
+    noteStatus.textContent = 'Enter a note first.';
+    return;
+  }
+  changeNote('note', {id: noteMatch, note_id: editing, role: noteRole.value,
+    offset_ms: pinnedTime ?? playheadMs(), body});
+};
+
+function renderNotes(match) {
+  element('notes').hidden = !match.playable || !(match.duration_ms > 0);
+  if (noteMatch !== match.id) {
+    noteMatch = match.id;
+    element('clock-settings').open = false;
+    element('clock-form').reset();
+    element('clock-status').textContent = '';
+    noteKey = null;
+    resetNote();
+  }
+  const notes = match.notes || [];
+  clockOffset = match.clock_offset_ms;
+  updateNoteTime();
+  const key = JSON.stringify([clockOffset, notes]);
+  if (key === noteKey) return;
+  noteKey = key;
+  for (const role of ['player', 'coach']) element(role + '-notes').replaceChildren();
+  for (const note of notes) {
+    const row = document.createElement('li');
+    function button(label, action) {
+      const control = document.createElement('button');
+      control.textContent = label;
+      control.onclick = action;
+      row.append(control);
+    }
+    button(noteTime(note.offset_ms), () => {
+      editor.seek(note.offset_ms);
+      video.scrollIntoView({block: 'nearest'});
+    });
+    button('Edit', () => {
+      if (noteBody.value && editing !== note.note_id && !confirm('Discard your draft?')) return;
+      editing = note.note_id;
+      pinnedTime = note.offset_ms;
+      noteRole.value = note.role;
+      noteRole.disabled = true;
+      noteBody.value = note.body;
+      noteStatus.textContent = '';
+      element('note-save').textContent = 'Save changes';
+      element('note-cancel').hidden = false;
+      updateNoteTime();
+      noteBody.focus();
+    });
+    button('Delete', () => {
+      if (confirm('Delete this note?')) changeNote('delete-note', {id: match.id, note_id: note.note_id});
+    });
+    const text = document.createElement('p');
+    text.textContent = note.body;
+    row.append(text);
+    element(note.role + '-notes').append(row);
+  }
 }
 
 async function refresh() {
@@ -407,7 +551,7 @@ element('remove').onclick = () => {
   const match = model.matches.find((entry) => entry.id === selectedId);
   if (!match) return;
   const date = new Date(match.created).toLocaleString();
-  if (window.confirm(`Remove the match from ${date} and its timeline from the library? Video files will stay on disk.`)) {
+  if (window.confirm(`Remove the match from ${date} and its timeline and notes from the library? Video files will stay on disk.`)) {
     action('remove', { id: match.id });
   }
 };

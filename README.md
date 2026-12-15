@@ -149,6 +149,25 @@ Queued matches show their position. While processing, Argus shows the current
 stage, elapsed time, estimated remaining time when available, and how many
 frames were newly checked or reused from the cache.
 
+### Timestamped match notes
+
+Choose **Player** or **Coach** below the timeline. The timestamp follows playback
+while you type. **Save note** records the current position. Pause first to
+keep a specific moment. Editing preserves the original time unless you choose
+**Follow playback**.
+
+To display game time, pause the VOD, open **Sync game clock**, enter the
+scoreboard time (for example, 12:34), and click **Sync**. Argus saves one
+offset per match. This changes all note labels, including earlier ones, but
+never moves their video positions. If the game clock stops while the recording
+continues, one offset cannot match both sides of the pause. Choose **Use video
+time** to restore recording timestamps.
+
+Each list is sorted by video time. Click a timestamp to jump directly to that
+moment without pre-roll. **Edit** lets you change the text or timestamp.
+Both lists are visible to anyone using the local library. Notes survive
+reanalysis and are deleted when you remove the match.
+
 ### Match timeline
 
 Use **Library** to return to the video grid. Select **Imported** or **Recorded**

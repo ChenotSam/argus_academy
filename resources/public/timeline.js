@@ -287,5 +287,5 @@ function createTimeline({ element, video, timestamp, frameTime, eventLabel, perc
     element('editor').hidden = false;
     if (fresh) setZoom(1); else draw();
   }
-  return {clear, update};
+  return {clear, update, seek};
 }

@@ -584,6 +584,34 @@
         (finally
           (doseq [entry (reverse (file-seq directory))] (.delete entry)))))))
 
+(deftest timestamped-match-notes
+  (let [file (java.io.File/createTempFile "argus-notes" ".sqlite")
+        db (.getPath file)]
+    (try
+      (store/initialize! db)
+      (let [id (store/create! db "ready" "match.mp4" nil)
+            note {:id id :role "player" :body "Rotate" :offset_ms 500}
+            notes #(-> (web/library-state db nil) first :notes)]
+        (store/save-playback! db id "match.mp4" 1000)
+        (is (store/set-clock! db id -12000))
+        (is (store/save-note! db note))
+        (is (store/save-note! db (assoc note :role "coach" :offset_ms 0)))
+        (is (not (store/save-note! db (assoc note :offset_ms 1001))))
+        (store/finish! db id "match.mp4" 1000 "new" [])
+        (is (= -12000 (:clock_offset_ms (first (web/library-state db nil)))))
+        (is (store/set-clock! db id nil))
+        (is (nil? (:clock_offset_ms (store/match-by-id db id))))
+        (is (= ["coach" "player"] (mapv :role (notes))))
+        (let [key (:note_id (last (notes)))]
+          (is (store/save-note! db (assoc note :note_id key :body "Ward")))
+          (is (= "Ward" (:body (last (notes)))))
+          (is (not (store/delete-note! db "other" key)))
+          (is (store/delete-note! db id key)))
+        (is (store/remove-match! db id))
+        (with-open [conn (store/connection db)]
+          (is (empty? (store/query conn "SELECT * FROM review_notes")))))
+      (finally (.delete file)))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'argus.test-runner 'argus.verifier-test)]
     (shutdown-agents)

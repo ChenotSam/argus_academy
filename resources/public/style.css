@@ -218,6 +218,24 @@ video { width: 100%; background: #0d0f10; display: block; height: clamp(200px, c
   .match-card, .match-play { transition: none !important; }
 }
 
+#notes { margin-top: .8rem; padding: 1rem; border: 1px solid var(--line); border-radius: .7rem; background: #1d2023; }
+#notes h3 { font-size: 1rem; margin: 0 auto 0 0; }
+#note-form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+#notes :is(button, select) { font-size: .85rem; padding: .35rem .55rem; }
+#note-body { width: 100%; resize: vertical; font: inherit; padding: .65rem; color: inherit; background: #151719; border: 1px solid var(--line); border-radius: .4rem; }
+#note-save { background: var(--accent); color: #151719; font-weight: 650; }
+#note-time, .note-columns button:first-child { color: var(--accent); font-variant-numeric: tabular-nums; }
+.note-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 22rem),1fr)); gap: 1rem; margin-top: 1rem; }
+.note-columns ol { margin: .5rem 0 0; font-size: .9rem; }
+.note-columns li { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding: .6rem 0; }
+.note-columns button:first-child { margin-right: auto; }
+.note-columns p { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.note-columns ol:empty::after { content: 'No notes yet'; color: var(--muted); }
+#clock-settings { margin-bottom: .8rem; font-size: .9rem; }
+#clock-settings summary { cursor: pointer; color: var(--accent); }
+#clock-form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+#clock-value { width: 7rem; margin-left: .4rem; }
+
 body { display: grid; grid-template-columns: 13rem minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100vh; }
 header { grid-column: 1 / -1; }
 #sections { display: flex; flex-direction: column; gap: .35rem; padding: 2rem .75rem; border-right: 1px solid var(--line); background: #191b1e; }
