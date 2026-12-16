@@ -6,6 +6,7 @@
   <title>Argus Academy</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/timeline.js" defer></script>
+  <script src="/draft.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -31,7 +32,25 @@
     </section>
     <section id="draft" class="academy-page" hidden aria-labelledby="draft-title">
       <h2 id="draft-title" tabindex="-1">5v5 draft simulator</h2>
-      <p>Coming soon</p>
+      <p>Click a god to lock in the highlighted ban or pick.</p>
+      <div class="draft-controls">
+        <strong id="draft-turn" role="status"></strong>
+        <button id="draft-add">Add fearless bans</button>
+        <button id="draft-done" hidden>Done editing</button>
+        <button id="draft-next" hidden>Next game</button>
+        <button id="draft-clear" hidden>New series</button>
+        <button id="draft-undo">Undo</button>
+        <button id="draft-reset">New draft</button>
+      </div>
+      <div id="draft-series"></div>
+      <div id="draft-board">
+      <div id="draft-pool">
+        <label for="draft-search" class="draft-pool-heading">God pool <small id="draft-count"></small></label>
+        <input type="search" id="draft-search" aria-label="Search gods" placeholder="Search gods or enter a missing name">
+        <div id="draft-roles" aria-label="Filter by role" role="group"></div>
+        <div id="draft-options"></div>
+      </div>
+      </div>
     </section>
     <section id="builds" class="academy-page" hidden aria-labelledby="builds-title">
       <h2 id="builds-title" tabindex="-1">God builds</h2>

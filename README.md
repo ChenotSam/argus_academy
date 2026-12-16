@@ -12,6 +12,22 @@ import its output.
 | Test 1080p recording without OBS | [GStreamer recording prototype](#gstreamer-recording-prototype) |
 | Build an installer | [Package and enable capture at sign-in](#package-and-enable-capture-at-sign-in) |
 
+## Conquest draft
+
+Open **5v5 draft simulator** to control both teams locally. Order starts six
+alternating bans. Picks follow Order, Chaos, Chaos, Order, Order, Chaos,
+then Chaos, Order, Order, Chaos. Click a portrait to lock in the current ban
+or pick. For a missing god, type its full name and click its initials.
+
+For a **fearless series**, choose **Add fearless bans** once per previous game.
+You can queue several games before selecting gods. Each tenth ban advances
+to the next unfinished game. Once all groups are full, the current draft
+resumes. Choose **Done editing** to resume early.
+Click a filled slot to remove a ban. **Next game** carries forward the six bans
+from a completed draft and keeps earlier bans. Picks remain available.
+**New draft** restarts only the current game. **New series** or reloading
+the page clears all games.
+
 ## Match review preview
 
 Choose a match from the library. The **Imported** and **Recorded** filters
