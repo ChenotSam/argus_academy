@@ -6,12 +6,13 @@
   (let [options (edn/read-string (slurp "cljs.edn"))
         output (io/file (:output-to options))
         inputs (concat (map io/file ["cljs.edn" "dev/deps.edn" "dev/argus/frontend.clj"])
-                       (file-seq (io/file "frontend")))]
+                       (mapcat #(file-seq (io/file %)) ["frontend" "shared"]))]
     (when (or (not (.isFile output))
               (not (.isDirectory (io/file (:output-dir options))))
               (some #(> (.lastModified %) (.lastModified output)) inputs))
       (println "Compiling the Argus browser client…")
-      ((requiring-resolve 'cljs.build.api/build) "frontend" options))))
+      ((requiring-resolve 'cljs.build.api/build)
+       ((requiring-resolve 'cljs.build.api/inputs) "frontend" "shared") options))))
 
 (defn -main [& [entry & args]]
   (compile!)

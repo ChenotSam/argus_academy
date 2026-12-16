@@ -1,14 +1,10 @@
 (ns argus.timeline
   (:require [argus.ui :refer [el video node text! hide! on! focus! pressed! query
-                             timestamp frame-time percent event-label update-rows!]]))
+                             update-rows!]]
+            [argus.time :refer [timestamp frame-time]]
+            [argus.event-rules :refer [tracks percent event-label]]
+            [argus.timeline-rules :as rules :refer [groups clamp]]))
 
-(def tracks [["Kills" "combat" #{"kill"}]
-             ["Deaths" "combat" #{"death"}]
-             ["Assists" "combat" #{"assist"}]
-             ["Eliminations" "combat" #{"elimination"}]
-             ["Structures" "structure" #{"tower" "phoenix"}]
-             ["Objectives" "objective" #{"gold-fury" "fire-giant" "pyromancer"}]
-             ["Match end" "match" #{"titan"}]])
 (def icons {
     "kill" "M22 2L20 9L10 17L13 20L11 22L7 18L3 22L1 20L5 16L2 13L4 11L7 14L15 4Z"
     "death" "M6 17A9 9 0 1 1 18 17V22H15V19H13V22H11V19H9V22H6ZM5 11a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M13 11a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"
@@ -28,21 +24,12 @@
 (def initial {:duration 0 :zoom 1 :markers [] :visible [] :anchor 0})
 (def state (atom initial))
 (def hidden-tracks (atom #{}))
-(defn clamp [x low high] (max low (min high x)))
 (defn now [] (* 1000 (.-currentTime video)))
 (defn label [{:keys [offset_ms confidence] :as m}]
   (str (frame-time offset_ms) " · " (event-label m)
        (when (js/Number.isFinite confidence) (str " · " (percent confidence)))))
 
-(defn adjacent [direction]
-  (let [{:keys [selected anchor visible]} @state
-        t (now)]
-    ;; Navigate from the selected event during pre-roll, even for simultaneous events.
-    (if (and selected (<= (- anchor 100) t (+ (:offset_ms selected) 250)))
-      (get visible (+ (.indexOf visible selected) direction))
-      (if (pos? direction)
-        (first (filter #(> (:offset_ms %) (inc t)) visible))
-        (first (filter #(< (:offset_ms %) (dec t)) (rseq visible)))))))
+(defn adjacent [direction] (rules/adjacent @state (now) direction))
 
 (defn sync! [follow]
   (let [{:keys [duration zoom]} @state]
@@ -70,7 +57,7 @@
 
 (defn choose! [marker]
   (when marker
-    (let [anchor (max 0 (- (:offset_ms marker) (* 1000 (.-value (el "pre-roll")))))]
+    (let [anchor (rules/pre-roll (:offset_ms marker) (js/Number (.-value (el "pre-roll"))))]
       (swap! state assoc :selected marker :anchor anchor)
       (hide! "cluster" true)
       (set! (.-currentTime video) (/ anchor 1000))
@@ -103,15 +90,6 @@
     (set! (.. popup -style -bottom) (str (max 0 (- (.-bottom grid) (.-top bounds))) "px"))
     (focus! (.-firstChild popup))))
 
-(defn groups [events duration width]
-  (reduce (fn [result m]
-            (let [x (clamp (* width (/ (:offset_ms m) duration)) 10 (- width 10))
-                  [prev ms] (peek result)]
-              (if (and prev (< (- x prev) 21))
-                (conj (pop result) [prev (conj ms m)])
-                (conj result [x [m]]))))
-          [] events))
-
 (defn cue [[x events]]
   (let [m (first events)
         n (count events)
@@ -128,28 +106,20 @@
     dot))
 
 (defn ruler! [ruler duration width]
-  (let [ticks [1 2 5 10 15 30 60 120 300 600 900 1800 3600]
-        step (* 1000 (or (first (filter #(>= (/ (* % 1000 width) duration) 78) ticks)) 3600))]
-    (doseq [ms (range 0 duration step)
-            :while (or (zero? ms) (>= (- width (* (/ ms duration) width)) 60))]
-      (let [tick (node "span" (timestamp ms))]
-        (set! (.. tick -style -left) (str (* 100 (/ ms duration)) "%"))
-        (.append ruler tick)))))
+  (doseq [ms (rules/ruler-ticks duration width)]
+    (let [tick (node "span" (timestamp ms))]
+      (set! (.. tick -style -left) (str (* 100 (/ ms duration)) "%"))
+      (.append ruler tick))))
 
 (defn draw! []
   (let [{:keys [duration zoom markers selected]} @state]
     (when (and (pos? duration) (pos? (.-clientWidth viewport)))
       (let [scroll (.-scrollLeft viewport)
             category (.-value (el "filter"))
-            enabled (filter (fn [[title cat]] (and (not (@hidden-tracks title))
-                                                    (or (= category "all") (= category cat)))) tracks)
-            types (into #{} (mapcat last enabled))
-            visible (filterv #(types (:type %)) markers)
-            marker-key (juxt :type :offset_ms)
+            {:keys [enabled visible selected]} (rules/visible-tracks markers selected category @hidden-tracks)
             names (el "track-names")
             ruler (node "div" nil "ruler")]
-        (swap! state assoc :visible visible :selected
-               (when selected (first (filter #(= (marker-key %) (marker-key selected)) visible))))
+        (swap! state assoc :visible visible :selected selected)
         (hide! "cluster" true)
         (text! "count" (str "(" (count visible) ")"))
         (.replaceChildren names (node "div" "TIME" "ruler-label"))
@@ -175,9 +145,9 @@
     (when (pos? duration)
       (let [w (.-clientWidth viewport)
             left (.-scrollLeft viewport)
-            pos (- (* (/ (now) duration) (.-clientWidth lanes)) left)
-            center (or pivot (if (<= 0 pos w) pos (/ w 2)))
-            fraction (/ (+ left center) (.-clientWidth lanes))
+            lane-width (.-clientWidth lanes)
+            {:keys [center fraction]} (rules/zoom-anchor (* (/ (now) duration) lane-width)
+                                                        left w lane-width pivot)
             zoom (clamp value 1 64)]
         (swap! state assoc :zoom zoom)
         (text! "zoom-fit" (str zoom "×"))

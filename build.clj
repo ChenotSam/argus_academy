@@ -9,8 +9,8 @@
 (defn uber [_]
   (b/delete {:path "target"})
   (frontend/compile!)
-  (b/copy-dir {:src-dirs ["src" "resources"] :target-dir class-dir})
-  (b/compile-clj {:basis @basis :src-dirs ["src"] :class-dir class-dir :ns-compile '[argus.main]})
+  (b/copy-dir {:src-dirs ["src" "shared" "resources"] :target-dir class-dir})
+  (b/compile-clj {:basis @basis :src-dirs ["src" "shared"] :class-dir class-dir :ns-compile '[argus.main]})
   (b/uber {:class-dir class-dir :uber-file "target/input/argus-academy.jar"
            :basis @basis :main 'argus.main}))
 

@@ -1,6 +1,8 @@
 (ns argus.app
-  (:require [argus.ui :refer [el video text! hide! node query on! focus! pressed! timestamp
-                             percent event-label update-rows!]]
+  (:require [argus.ui :refer [el video text! hide! node query on! focus! pressed! update-rows!]]
+            [argus.time :refer [timestamp]]
+            [argus.match-rules :as rules :refer [display-title match-states estimate]]
+            [argus.event-rules :refer [percent event-label]]
             [argus.timeline :as timeline]
             [argus.tiers :as tiers]
             [argus.draft :as draft]
@@ -9,24 +11,7 @@
 
 (def model (atom nil))
 (def view (atom {:page "library" :origin "all" :library? true}))
-(def match-states {
-  "starting" "Starting recording" "recording" "Recording" "stopping" "Saving recording"
-  "queued" "Queued" "processing" "Analyzing" "ready" "Ready" "error" "Needs attention"
-})
 (defn selected-match [] (first (filter #(= (:selected @view) (:id %)) (:matches @model))))
-(defn display-title [{:keys [title origin]}]
-  (or (not-empty title) (if (= origin "recorded") "SMITE 2 recording" "Imported match")))
-
-(defn estimate [{:keys [stale position_ms duration_ms remaining_ms]} converting?]
-  (str (cond
-         stale "Waiting for a progress update…"
-         (>= position_ms duration_ms) "Finishing this step…"
-         (nil? remaining_ms) "Measuring processing speed…"
-         :else (str (if (< remaining_ms 60000) "Less than a minute"
-                        (str "About " (js/Math.round (/ remaining_ms 60000)) " min"))
-                    (if converting? " left for playback preparation." " left for analysis.")))
-       (when converting? " Event scanning follows.")))
-
 (defn render-progress! [{:keys [stage duration_ms position_ms elapsed_ms requests cached] :as progress}]
   (hide! "processing" (not progress))
   (when progress
@@ -91,27 +76,15 @@
     (if url (set! (.-src video) url)
         (do (.removeAttribute video "src") (.load video)))))
 
-(defn render-events! [{:keys [state id error queue_position retryable playable duration_ms
-                              incomplete progress markers] :as match} events category]
+(defn render-events! [{:keys [state id retryable playable duration_ms] :as match} events category]
   (text! "match-title" (display-title match))
-  (text! "match-status"
-         (case state
-           "queued" (str "Position in analysis queue · " queue_position)
-           "processing" (if progress "" "Checking recording…")
-           (or (not-empty error) (if (= "ready" state) (str "Duration " (timestamp duration_ms))
-                                     (str "Status · " state)))))
+  (text! "match-status" (rules/match-status match))
   (hide! "retry" (not retryable))
-  (hide! "remove" (not (#{"ready" "error"} state)))
+  (hide! "remove" (not (rules/idle? state)))
   (hide! "video" (not playable))
   (source! (when playable (str "/video/" id)))
-  (let [total (count markers)
-        label (str total " event" (when (not= 1 total) "s"))
-        candidates (:tower_review events)]
-    (text! "timeline-status"
-           (when incomplete
-             (if (and (= state "processing") (= "analysis" (:stage progress)))
-               (str "Processing · " label " detected so far")
-               (str "Partial timeline · " label " detected"))))
+  (let [candidates (:tower_review events)]
+    (text! "timeline-status" (rules/timeline-status match))
     (timeline/update! (:markers events) duration_ms playable)
     (hide! "tower-review" (or (empty? candidates) (not (#{"all" "structure"} category))))
     (text! "tower-summary" (str "Excluded tower predictions (" (count candidates) ")"))
@@ -151,8 +124,9 @@
                          (if (= state "blocked") "Recording blocked. Check your recording software."
                              "Recording unavailable. Check your capture setup.") message))
       (text! "config" config_path)
-      (set! (.-disabled (el "start")) (boolean (#{"recording" "blocked" "setup"} state)))
-      (set! (.-disabled (el "stop")) (not= state "recording"))
+      (let [{:keys [start? stop?]} (rules/capture-controls state)]
+        (set! (.-disabled (el "start")) (not start?))
+        (set! (.-disabled (el "stop")) (not stop?)))
       (hide! "library" (not show?))
       (hide! "review-page" library?)
       (.setAttribute (el "library-toggle") "aria-current" (if show? "page" "false"))

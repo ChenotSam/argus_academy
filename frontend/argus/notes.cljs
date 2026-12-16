@@ -1,6 +1,7 @@
 (ns argus.notes
-  (:require [argus.timeline :as timeline]
-            [argus.ui :refer [el video frame-time text! hide! node on!]]
+  (:require [argus.time :as time]
+            [argus.timeline :as timeline]
+            [argus.ui :refer [el video text! hide! node on!]]
             [clojure.string :as str]))
 
 (def body (el "note-body"))
@@ -9,12 +10,7 @@
 
 (defn playhead [] (js/Math.round (* 1000 (.-currentTime video))))
 
-(defn note-time [ms]
-  (if-some [offset (:offset @state)]
-    (let [game (+ ms offset)
-          seconds (quot (js/Math.abs game) 1000)]
-      (str (when (neg? game) "−") (quot seconds 60) ":" (.padStart (str (mod seconds 60)) 2 "0")))
-    (frame-time ms)))
+(defn note-time [ms] (time/note-time ms (:offset @state)))
 
 (defn update-time! []
   (let [{:keys [pinned offset]} @state]
@@ -41,10 +37,9 @@
   (.preventDefault e)
   (if-not (.-paused video)
     (text! "clock-status" "Pause the video first.")
-    (let [s (.-value (el "clock-value"))
-          [minutes seconds] (map js/Number (str/split (str/replace s #"^-" "") #":"))
-          sign (if (str/starts-with? s "-") -1 1)]
-      (sync-clock! (- (* sign 1000 (+ (* 60 minutes) seconds)) (playhead))))))
+    (if-some [offset (time/clock-offset (.-value (el "clock-value")) (playhead))]
+      (sync-clock! offset)
+      (text! "clock-status" "Enter a clock time such as 12:34."))))
 
 (defn change! [endpoint data]
   (let [{:keys [post! refresh! id]} @state

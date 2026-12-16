@@ -1,5 +1,6 @@
 (ns argus.web
-  (:require [argus.media :as media]
+  (:require [argus.match-rules :as matches]
+            [argus.media :as media]
             [argus.decision :as decision]
             [argus.store :as store]
             [clojure.data.json :as json]
@@ -83,7 +84,7 @@
         (let [name (.getName (io/file source))]
           (when-not (re-matches #"import-\d+\.mp4" name)
             (str/replace name #"(?i)\.mp4$" ""))))
-      (if capture_directory "SMITE 2 recording" "Imported match")))
+      (matches/display-title {:origin (if capture_directory "recorded" "imported")})))
 
 (defn thumbnail-details [{:keys [id duration_ms playback source]} markers]
   (when (or playback source)
@@ -97,7 +98,7 @@
       (assoc :playable (boolean (:playback row))
              :retryable (and (true? development-mode?)
                              (boolean (:source row))
-                             (contains? #{"ready" "error"} (:state row)))
+                             (matches/idle? (:state row)))
              :title (match-title row)
              :origin (if (:capture_directory row) "recorded" "imported"))
       (dissoc :capture_directory :source :playback :preview :capture_end)))

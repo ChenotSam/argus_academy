@@ -1,5 +1,6 @@
 (ns argus.ui
-  (:require [clojure.string :as str]))
+  (:require [argus.event-rules :refer [percent event-label score-label]]
+            [argus.time :refer [timestamp frame-time]]))
 
 (defn el [id] (.getElementById js/document id))
 (def video (el "video"))
@@ -14,29 +15,6 @@
 (defn pressed! [button pressed] (.setAttribute button "aria-pressed" (str (boolean pressed))))
 (defn on! [target event handler]
   (.addEventListener (if (string? target) (el target) target) event handler))
-
-(def labels {
-  "paused" "Game paused" "elimination" "Elimination" "kill" "Kill" "death" "Death" "assist" "Assist" "tower" "Tower destroyed"
-  "titan" "Titan destroyed" "phoenix" "Phoenix destroyed" "gold-fury" "Gold Fury secured"
-  "fire-giant" "Fire Giant secured" "pyromancer" "Pyromancer secured"
-})
-
-(defn timestamp [ms]
-  (let [seconds (quot ms 1000)
-        hours (quot seconds 3600)
-        pad #(.padStart (str (mod % 60)) 2 "0")]
-    (str (when (pos? hours) (str hours ":")) (pad (quot seconds 60)) ":" (pad seconds))))
-
-(defn frame-time [ms] (str (timestamp ms) "." (.padStart (str (mod ms 1000)) 3 "0")))
-(defn percent [score] (str (.toFixed (* 100 score) 1) "%"))
-
-(defn event-label [{:keys [variant type first_blood team lane tier]}]
-  (let [label (if (and (seq variant) (not= variant "gold"))
-                (str (str/upper-case (first variant)) (subs variant 1) " Fury secured")
-                (labels type))
-        details (remove nil? [(when first_blood "First Blood") team
-                              (when lane (str lane " lane")) (when tier (str "tier " tier))])]
-    (str label (when (seq details) (str " · " (str/join ", " details))))))
 
 (defn event-button [{:keys [offset_ms confidence] :as marker} playable]
   (let [button (node "button")]
@@ -65,8 +43,7 @@
               (.append details (node "p" (str "Frame " (frame-time score_offset_ms)
                                               " · Threshold " (percent threshold))) dl)
               (doseq [[k score] (sort-by val > scores)]
-                (let [label (if (= k :first_blood) "First Blood"
-                                (get labels (str/replace (name k) "_" "-") (name k)))]
+                (let [label (score-label k)]
                   (.append dl (node "dt" label)
                            (node "dd" (percent score) (if (>= score threshold) "model-score" ""))))))))))
     item))

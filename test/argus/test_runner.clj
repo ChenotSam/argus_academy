@@ -5,6 +5,7 @@
             [org.httpkit.client :as http]
             [argus.verifier-test]
             [argus.draft-test]
+            [argus.shared-test]
             [argus.media :as media]
             [argus.obs :as obs]
             [argus.store :as store]
@@ -623,6 +624,6 @@
       (finally (.delete file)))))
 
 (defn -main [& _]
-  (let [{:keys [fail error]} (run-tests 'argus.test-runner 'argus.verifier-test 'argus.draft-test)]
+  (let [{:keys [fail error]} (run-tests 'argus.test-runner 'argus.verifier-test 'argus.draft-test 'argus.shared-test)]
     (shutdown-agents)
     (System/exit (if (zero? (+ fail error)) 0 1))))

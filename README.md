@@ -471,9 +471,12 @@ include the media integration tests.
 Edit the ClojureScript namespaces in `frontend/argus/`. The library and API
 calls live in `app.cljs`, playback controls in `timeline.cljs`, the tier editor
 in `tiers.cljs`, and timestamped notes in `notes.cljs`. Draft controls live in
-`draft.cljs`, with rules in `draft_rules.cljc`. The draft and tier pages share
-`roster.cljc` for gods, roles and portrait order. Shared DOM and event helpers
-live in `ui.cljs`.
+`draft.cljs`. Shared DOM and event helpers live in `ui.cljs`.
+
+The JVM and browser both load pure rules from `shared/argus/`. This includes
+the roster, draft rules, match states, event labels, timeline calculations,
+and game clock conversion. The desktop process controls recording, local
+storage, media processing, and model requests.
 
 The first `clojure -M:run` or `clojure -M:test` compiles the client. Subsequent
 runs reuse the bundle until the sources or compiler settings change. To update
@@ -481,7 +484,7 @@ a running app, run `clojure -M:cljs` and reload the page. The build uses the
 JVM ClojureScript compiler and requires no Node installation.
 
 The generated `resources/public/academy.js` is ignored by Git. The JAR build
-recompiles it before packaging. Run `clj-kondo --lint frontend dev/argus` to
+recompiles it before packaging. Run `clj-kondo --lint frontend shared dev/argus` to
 check the browser and build code.
 
 ### Release validation
