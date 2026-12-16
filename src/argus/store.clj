@@ -7,6 +7,7 @@
 (defn connection [db]
   (let [conn (DriverManager/getConnection (str "jdbc:sqlite:" db))]
     (with-open [stmt (.createStatement conn)]
+      (.execute stmt "PRAGMA foreign_keys = ON")
       (.execute stmt "PRAGMA busy_timeout = 5000"))
     conn))
 
@@ -38,6 +39,12 @@
       id TEXT PRIMARY KEY, created TEXT NOT NULL, state TEXT NOT NULL,
       source TEXT, playback TEXT, duration_ms INTEGER, detector TEXT,
       markers TEXT, error TEXT, capture_directory TEXT, partial INTEGER DEFAULT 0)")
+    (execute! conn "CREATE TABLE IF NOT EXISTS review_notes (
+      note_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+      role TEXT NOT NULL, offset_ms INTEGER NOT NULL, body TEXT NOT NULL)")
+    (when-not (some #(= "clock_offset_ms" (:name %)) (query conn "PRAGMA table_info(matches)"))
+      (execute! conn "ALTER TABLE matches ADD COLUMN clock_offset_ms INTEGER"))
     ;; Keep the last successful timeline intact until its replacement commits.
     (when-not (some #(= "preview" (:name %)) (query conn "PRAGMA table_info(matches)"))
       (execute! conn "ALTER TABLE matches ADD COLUMN preview TEXT"))
@@ -62,13 +69,34 @@
                 id (str (Instant/now)) state source capture-directory title))
     id))
 
+(defn set-clock! [db id offset]
+  (with-open [conn (connection db)]
+    (pos? (execute! conn "UPDATE matches SET clock_offset_ms=? WHERE id=?" offset id))))
+
+(defn save-note! [db {:keys [id note_id role offset_ms body]}]
+  (with-open [conn (connection db)]
+    (pos? (if note_id
+            (execute! conn "UPDATE review_notes SET body=?, offset_ms=?
+                            WHERE note_id=? AND match_id=? AND role=?
+                            AND ? BETWEEN 0 AND (SELECT duration_ms FROM matches WHERE id=?)"
+                      body offset_ms note_id id role offset_ms id)
+            (execute! conn "INSERT INTO review_notes (match_id, role, offset_ms, body)
+                            SELECT id, ?, ?, ? FROM matches WHERE id=? AND ? BETWEEN 0 AND duration_ms"
+                      role offset_ms body id offset_ms)))))
+
+(defn delete-note! [db id note-id]
+  (with-open [conn (connection db)]
+    (pos? (execute! conn "DELETE FROM review_notes WHERE match_id=? AND note_id=?" id note-id))))
+
 (defn matches [db]
   (with-open [conn (connection db)]
-    (mapv (fn [row]
-            (-> row
+    (let [notes (group-by :match_id (query conn "SELECT * FROM review_notes ORDER BY offset_ms, note_id"))]
+      (mapv (fn [row]
+              (-> row
+                (assoc :notes (get notes (:id row) []))
                 (update :markers #(if % (json/read-str % :key-fn keyword) []))
                 (update :preview #(when % (json/read-str % :key-fn keyword)))))
-          (query conn "SELECT * FROM matches ORDER BY created DESC"))))
+            (query conn "SELECT * FROM matches ORDER BY created DESC")))))
 
 (defn match-by-id [db id]
   (with-open [conn (connection db)]

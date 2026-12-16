@@ -1,3 +1,4 @@
 .cpcache/
 target/
 /.worktrees/
+/resources/public/academy.js

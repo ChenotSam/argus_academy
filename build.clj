@@ -1,5 +1,6 @@
 (ns build
-  (:require [clojure.tools.build.api :as b]))
+  (:require [argus.frontend :as frontend]
+            [clojure.tools.build.api :as b]))
 
 (def version "0.1.0")
 (def class-dir "target/classes")
@@ -7,6 +8,7 @@
 
 (defn uber [_]
   (b/delete {:path "target"})
+  (frontend/compile!)
   (b/copy-dir {:src-dirs ["src" "resources"] :target-dir class-dir})
   (b/compile-clj {:basis @basis :src-dirs ["src"] :class-dir class-dir :ns-compile '[argus.main]})
   (b/uber {:class-dir class-dir :uber-file "target/input/argus-academy.jar"

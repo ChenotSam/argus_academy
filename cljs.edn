@@ -1,0 +1,5 @@
+{:output-to "resources/public/academy.js"
+ :output-dir "target/cljs"
+ :optimizations :simple
+ :pretty-print false
+ :language-out :ecmascript-2018}

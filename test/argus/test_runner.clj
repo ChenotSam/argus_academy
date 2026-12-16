@@ -4,6 +4,7 @@
             [argus.decision :as decision]
             [org.httpkit.client :as http]
             [argus.verifier-test]
+            [argus.draft-test]
             [argus.media :as media]
             [argus.obs :as obs]
             [argus.store :as store]
@@ -292,10 +293,19 @@
               client (HttpClient/newHttpClient)
               request (HttpRequest/newBuilder (URI/create (str "http://127.0.0.1:" port "/video/" id)))]
           (try
-            (let [url (URI/create (str "http://127.0.0.1:" port "/timeline.js"))
-                  response (.send client (.build (HttpRequest/newBuilder url)) (HttpResponse$BodyHandlers/ofString))]
-              (is (= 200 (.statusCode response)))
-              (is (.contains (.body response) "function createTimeline")))
+            (let [fetch (fn [path]
+                          (let [uri (URI/create (str "http://127.0.0.1:" port path))]
+                            (.send client (.build (HttpRequest/newBuilder uri))
+                                   (HttpResponse$BodyHandlers/ofString))))
+                  page (fetch "/")
+                  scripts (re-seq #"<script src=\"([^\"]+)\"" (.body page))
+                  bundle (fetch "/academy.js")]
+              (is (= 200 (.statusCode page)))
+              (is (= ["/academy.js"] (mapv second scripts)))
+              (is (= 200 (.statusCode bundle)))
+              (is (= "text/javascript; charset=utf-8"
+                     (.orElse (.firstValue (.headers bundle) "Content-Type") nil)))
+              (is (.contains (.body bundle) "Select an event to review it")))
             (store/state! db id "processing" nil)
             (store/save-preview! db id "live" [{:type "kill" :offset_ms 1500}])
             (let [response (.send client (.build (.header request "Range" "bytes=2-5"))
@@ -584,7 +594,35 @@
         (finally
           (doseq [entry (reverse (file-seq directory))] (.delete entry)))))))
 
+(deftest timestamped-match-notes
+  (let [file (java.io.File/createTempFile "argus-notes" ".sqlite")
+        db (.getPath file)]
+    (try
+      (store/initialize! db)
+      (let [id (store/create! db "ready" "match.mp4" nil)
+            note {:id id :role "player" :body "Rotate" :offset_ms 500}
+            notes #(-> (web/library-state db nil) first :notes)]
+        (store/save-playback! db id "match.mp4" 1000)
+        (is (store/set-clock! db id -12000))
+        (is (store/save-note! db note))
+        (is (store/save-note! db (assoc note :role "coach" :offset_ms 0)))
+        (is (not (store/save-note! db (assoc note :offset_ms 1001))))
+        (store/finish! db id "match.mp4" 1000 "new" [])
+        (is (= -12000 (:clock_offset_ms (first (web/library-state db nil)))))
+        (is (store/set-clock! db id nil))
+        (is (nil? (:clock_offset_ms (store/match-by-id db id))))
+        (is (= ["coach" "player"] (mapv :role (notes))))
+        (let [key (:note_id (last (notes)))]
+          (is (store/save-note! db (assoc note :note_id key :body "Ward")))
+          (is (= "Ward" (:body (last (notes)))))
+          (is (not (store/delete-note! db "other" key)))
+          (is (store/delete-note! db id key)))
+        (is (store/remove-match! db id))
+        (with-open [conn (store/connection db)]
+          (is (empty? (store/query conn "SELECT * FROM review_notes")))))
+      (finally (.delete file)))))
+
 (defn -main [& _]
-  (let [{:keys [fail error]} (run-tests 'argus.test-runner 'argus.verifier-test)]
+  (let [{:keys [fail error]} (run-tests 'argus.test-runner 'argus.verifier-test 'argus.draft-test)]
     (shutdown-agents)
     (System/exit (if (zero? (+ fail error)) 0 1))))

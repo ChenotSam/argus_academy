@@ -5,12 +5,18 @@
         org.xerial/sqlite-jdbc {:mvn/version "3.46.1.0"}
         org.slf4j/slf4j-nop {:mvn/version "2.0.16"}}
  :aliases {:verify {:main-opts ["-m" "argus.verifier"]}
-           :run {:main-opts ["-m" "argus.main"]}
+           :cljs {:extra-deps {argus/frontend {:local/root "dev"}}
+                  :main-opts ["-m" "argus.frontend"]}
+           :run {:extra-deps {argus/frontend {:local/root "dev"}}
+                 :main-opts ["-m" "argus.frontend" "argus.main"]}
            :record-prototype
            {:extra-deps {org.freedesktop.gstreamer/gst1-java-core {:mvn/version "1.4.0"}
                          net.java.dev.jna/jna {:mvn/version "5.19.1"}
                          net.java.dev.jna/jna-platform {:mvn/version "5.19.1"}}
             :main-opts ["-m" "argus.gst-prototype"]}
-           :test {:jvm-opts ["-Djava.awt.headless=true"] :extra-paths ["test"] :main-opts ["-m" "argus.test-runner"]}
-           :build {:deps {io.github.clojure/tools.build {:mvn/version "0.10.11"}}
+           :test {:jvm-opts ["-Djava.awt.headless=true"] :extra-paths ["test" "frontend"]
+                  :extra-deps {argus/frontend {:local/root "dev"}}
+                  :main-opts ["-m" "argus.frontend" "argus.test-runner"]}
+           :build {:deps {argus/frontend {:local/root "dev"}
+                          io.github.clojure/tools.build {:mvn/version "0.10.11"}}
                    :ns-default build}}}

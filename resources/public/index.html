@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Argus Academy</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/timeline.js" defer></script>
-  <script src="/app.js" defer></script>
-  <script src="/tiers.js" defer></script>
+  <script src="/academy.js" defer></script>
 </head>
 <body>
   <header>
@@ -62,7 +60,25 @@
     </section>
     <section id="draft" class="academy-page" hidden aria-labelledby="draft-title">
       <h2 id="draft-title" tabindex="-1">Draft Simulator</h2>
-      <p>Coming soon</p>
+      <p>Click a god to lock in the highlighted ban or pick.</p>
+      <div class="draft-controls">
+        <strong id="draft-turn" role="status"></strong>
+        <button id="draft-add">Add fearless bans</button>
+        <button id="draft-done" hidden>Done editing</button>
+        <button id="draft-next" hidden>Next game</button>
+        <button id="draft-clear" hidden>New series</button>
+        <button id="draft-undo">Undo</button>
+        <button id="draft-reset">New draft</button>
+      </div>
+      <div id="draft-series"></div>
+      <div id="draft-board">
+      <div id="draft-pool">
+        <label for="draft-search" class="draft-pool-heading">God pool <small id="draft-count"></small></label>
+        <input type="search" id="draft-search" aria-label="Search gods" placeholder="Search gods or enter a missing name">
+        <div id="draft-roles" aria-label="Filter by role" role="group"></div>
+        <div id="draft-options"></div>
+      </div>
+      </div>
     </section>
     <section id="builds" class="academy-page" hidden aria-labelledby="builds-title">
       <h2 id="builds-title" tabindex="-1">Builds</h2>
@@ -156,6 +172,38 @@
           <p id="selection-hint">Select an event to review it, or drag across a track to seek.</p>
           <ol id="events"></ol>
         </div>
+        <section id="notes" aria-label="Match notes" hidden>
+          <details id="clock-settings">
+            <summary>Sync game clock</summary>
+            <form id="clock-form">
+              <label>Pause and enter the scoreboard time
+                <input id="clock-value" placeholder="12:34" required pattern="-?[0-9]{1,5}:[0-5][0-9]">
+              </label>
+              <button>Sync</button>
+              <button type="button" id="clock-reset">Use video time</button>
+              <span id="clock-status" role="status"></span>
+            </form>
+            <small>Sync again if a match pause changes the offset. This updates all note labels.</small>
+          </details>
+          <form id="note-form">
+            <h3>Match notes</h3>
+            <select id="note-role" aria-label="Note category">
+              <option value="player">Player</option>
+              <option value="coach">Coach</option>
+            </select>
+            <time id="note-time"></time>
+            <button type="button" id="note-pin" hidden>Follow playback</button>
+            <textarea id="note-body" rows="2" maxlength="4000" required aria-label="Note text"
+              placeholder="Pause to note a specific moment, or save as you watch…"></textarea>
+            <button id="note-save">Save note</button>
+            <button type="button" id="note-cancel" hidden>Cancel</button>
+            <span id="note-status" role="status"></span>
+          </form>
+          <div class="note-columns">
+            <section><h3>Player notes</h3><ol id="player-notes"></ol></section>
+            <section><h3>Coach notes</h3><ol id="coach-notes"></ol></section>
+          </div>
+        </section>
         <details id="tower-review" hidden>
           <summary id="tower-summary"></summary>
           <ol id="tower-candidates"></ol>

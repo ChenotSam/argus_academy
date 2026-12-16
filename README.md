@@ -12,6 +12,22 @@ import its output.
 | Test 1080p recording without OBS | [GStreamer recording prototype](#gstreamer-recording-prototype) |
 | Build an installer | [Package and enable capture at sign-in](#package-and-enable-capture-at-sign-in) |
 
+## Conquest draft
+
+Open **Draft Simulator** to control both teams locally. Order starts six
+alternating bans. Picks follow Order, Chaos, Chaos, Order, Order, Chaos,
+then Chaos, Order, Order, Chaos. Click a portrait to lock in the current ban
+or pick. For a missing god, type its full name and click its initials.
+
+For a **fearless series**, choose **Add fearless bans** once per previous game.
+You can queue several games before selecting gods. Each tenth ban advances
+to the next unfinished game. Once all groups are full, the current draft
+resumes. Choose **Done editing** to resume early.
+Click a filled slot to remove a ban. **Next game** carries forward the six bans
+from a completed draft and keeps earlier bans. Picks remain available.
+**New draft** restarts only the current game. **New series** or reloading
+the page clears all games.
+
 ## Match review preview
 
 Choose a match from the library. The **Imported** and **Recorded** filters
@@ -148,6 +164,25 @@ If the commands come from a Nix shell, start Argus in that shell.
 Queued matches show their position. While processing, Argus shows the current
 stage, elapsed time, estimated remaining time when available, and how many
 frames were newly checked or reused from the cache.
+
+### Timestamped match notes
+
+Choose **Player** or **Coach** below the timeline. The timestamp follows playback
+while you type. **Save note** records the current position. Pause first to
+keep a specific moment. Editing preserves the original time unless you choose
+**Follow playback**.
+
+To display game time, pause the VOD, open **Sync game clock**, enter the
+scoreboard time (for example, 12:34), and click **Sync**. Argus saves one
+offset per match. This changes all note labels, including earlier ones, but
+never moves their video positions. If the game clock stops while the recording
+continues, one offset cannot match both sides of the pause. Choose **Use video
+time** to restore recording timestamps.
+
+Each list is sorted by video time. Click a timestamp to jump directly to that
+moment without pre-roll. **Edit** lets you change the text or timestamp.
+Both lists are visible to anyone using the local library. Notes survive
+reanalysis and are deleted when you remove the match.
 
 ### Match timeline
 
@@ -413,6 +448,24 @@ Run `clojure -M:test` from the repository root. The tests use a temporary
 localhost server and mocked model replies. On Linux, run
 `env ARGUS_TEST_MEDIA=1 clojure -M:test` with FFmpeg and FFprobe on PATH to
 include the media integration tests.
+
+### Browser client
+
+Edit the ClojureScript namespaces in `frontend/argus/`. The library and API
+calls live in `app.cljs`, playback controls in `timeline.cljs`, the tier editor
+in `tiers.cljs`, and timestamped notes in `notes.cljs`. Draft controls live in
+`draft.cljs`, with rules in `draft_rules.cljc`. The draft and tier pages share
+`roster.cljc` for gods, roles and portrait order. Shared DOM and event helpers
+live in `ui.cljs`.
+
+The first `clojure -M:run` or `clojure -M:test` compiles the client. Subsequent
+runs reuse the bundle until the sources or compiler settings change. To update
+a running app, run `clojure -M:cljs` and reload the page. The build uses the
+JVM ClojureScript compiler and requires no Node installation.
+
+The generated `resources/public/academy.js` is ignored by Git. The JAR build
+recompiles it before packaging. Run `clj-kondo --lint frontend dev/argus` to
+check the browser and build code.
 
 ### Release validation
 
