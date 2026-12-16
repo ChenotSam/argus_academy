@@ -239,10 +239,9 @@ header { grid-column: 1 / -1; }
 .tier-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 #tier-status:empty { display: none; }
 .tier-row { display: grid; grid-template-columns: clamp(5rem, 13vw, 9rem) minmax(0, 1fr); gap: 4px; background: #222528; border-radius: .4rem; }
-.tier-caption { display: grid; grid-template-rows: 1fr auto; border-radius: .4rem; }
 .tier-label { padding: .25rem; font-weight: 750; overflow-wrap: anywhere; }
-.tier-caption .tier-label { color: #151719; background: var(--tier-color); }
-.tier-rename { padding: .2rem; font-size: .8rem; }
+input.tier-label { color: #151719; background: var(--tier-color); text-align: center; text-overflow: ellipsis; }
+input.tier-label:read-only { cursor: pointer; }
 .tier-row:nth-child(6n+1) { --tier-color: #ff8888; }
 .tier-row:nth-child(6n+2) { --tier-color: #ffb579; }
 .tier-row:nth-child(6n+3) { --tier-color: #f4d779; }
@@ -259,7 +258,7 @@ header { grid-column: 1 / -1; }
 #tier-editor .tier-actions { justify-content: flex-end; }
 .god-tile { width: var(--tile); height: var(--tile); padding: 0; border: 0; background: url(/gods.png) no-repeat; background-size: 1000% 1000%; cursor: grab; }
 .god-tile:hover, .tier-label:hover { box-shadow: inset 0 0 0 2px white; }
-.god-tile[aria-pressed="true"], .tier-row.drop-target { outline: 3px solid var(--accent); }
+.god-tile[aria-pressed="true"], .god-tile.swap-target, .tier-row.drop-target { outline: 3px solid var(--accent); }
 .role-filters { display: flex; flex-wrap: wrap; gap: .35rem; width: 100%; margin: .25rem 0 .5rem; }
 .role-filters button { padding: .35rem .8rem; font-size: .9rem; }
 .role-filters button[aria-pressed="true"] { color: #151719; background: var(--accent); border-color: var(--accent); font-weight: 650; }

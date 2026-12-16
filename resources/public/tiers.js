@@ -51,20 +51,53 @@
   const savesKey = 'argus.namedGodTiers';
   let selected;
   let dragged;
+  let swapTarget;
 
   function select(tile) {
     selected?.setAttribute('aria-pressed', 'false');
     selected = tile;
     selected?.setAttribute('aria-pressed', 'true');
-    help.textContent = selected ? `Choose a tier for ${selected.title} or select Unranked.` : instructions;
+    for (const label of board.querySelectorAll('input.tier-label')) {
+      label.readOnly = Boolean(selected);
+    }
+    if (!selected) {
+      help.textContent = instructions;
+    } else if (pool.contains(selected)) {
+      help.textContent = `Choose a tier for ${selected.title}.`;
+    } else {
+      help.textContent = `Choose a tier for ${selected.title}, or select another god in the same tier to swap.`;
+    }
   }
 
   function place(tile, row) {
     const portraits = row.querySelector('.tier-portraits');
-    const next = Array.from(portraits.children)
-      .find(other => other.title.localeCompare(tile.title, 'en') > 0);
+    const existing = Array.from(portraits.children);
+    const alphabetical = existing.every((god, index) =>
+      index === 0 || existing[index - 1].title.localeCompare(god.title, 'en') <= 0);
+    const next = alphabetical && existing.find(god => god.title.localeCompare(tile.title, 'en') > 0);
     portraits.insertBefore(tile, next || null);
     tile.hidden = false;
+  }
+
+  function canSwap(first, second) {
+    return first && second && first !== second &&
+      first.parentElement === second.parentElement && !pool.contains(first);
+  }
+
+  function swap(first, second) {
+    const marker = document.createComment('');
+    first.replaceWith(marker);
+    second.replaceWith(first);
+    marker.replaceWith(second);
+    select(null);
+    first.focus({preventScroll: true});
+    saveDraft();
+  }
+
+  function highlightSwap(tile) {
+    swapTarget?.classList.remove('swap-target');
+    swapTarget = tile;
+    swapTarget?.classList.add('swap-target');
   }
 
   function rankings() {
@@ -85,7 +118,8 @@
 
   function snapshot() {
     const tiers = Array.from(rows, ([id, row]) => ({id, label: row.getAttribute('aria-label')}));
-    return {tiers, ranks: rankings()};
+    const ranks = rankings();
+    return {tiers, ranks, order: Object.keys(ranks)};
   }
 
   function saveDraft(message = '') {
@@ -99,66 +133,87 @@
 
   function move(tile, row) {
     if (!tile) return;
-    place(tile, row);
+    if (tile.closest('.tier-row') !== row) place(tile, row);
     select(null);
     filterPool();
     (tile.hidden ? pool.querySelector('.tier-label') : tile).focus({preventScroll: true});
     saveDraft();
   }
 
-  function createRow(name) {
+  function createRow(name, label) {
     const row = document.createElement('div');
     row.className = 'tier-row';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', name);
-    const label = document.createElement('button');
-    label.textContent = name;
     label.className = 'tier-label';
     const portraits = document.createElement('div');
     portraits.className = 'tier-portraits';
     row.append(label, portraits);
     row.onclick = event => {
-      if (!event.target.closest('.god-tile, .role-filters, .tier-rename')) move(selected, row);
+      if (!event.target.closest('.god-tile, .role-filters')) move(selected, row);
     };
     row.ondragover = event => {
       if (!dragged) return;
       event.preventDefault();
       row.classList.add('drop-target');
+      const target = event.target?.closest('.god-tile');
+      highlightSwap(canSwap(dragged, target) ? target : null);
     };
     row.ondragleave = event => {
-      if (!row.contains(event.relatedTarget)) row.classList.remove('drop-target');
+      if (!row.contains(event.relatedTarget)) {
+        row.classList.remove('drop-target');
+        highlightSwap(null);
+      }
     };
     row.ondrop = event => {
       event.preventDefault();
       row.classList.remove('drop-target');
-      move(dragged, row);
+      highlightSwap(null);
+      const tile = dragged;
+      dragged = null;
+      const target = event.target?.closest('.god-tile');
+      if (canSwap(tile, target)) swap(tile, target);
+      else move(tile, row);
     };
     return row;
   }
 
-  function addTier({id, label}) {
-    const row = createRow(label);
-    const caption = document.createElement('div');
-    caption.className = 'tier-caption';
-    const rename = document.createElement('button');
-    rename.className = 'tier-rename';
-    rename.textContent = 'Rename';
-    rename.onclick = () => editTier(id);
-    row.prepend(caption);
-    caption.append(row.querySelector('.tier-label'), rename);
-    setTierLabel(row, label);
+  function addTier({id, label: name}) {
+    const label = document.createElement('input');
+    label.type = 'text';
+    label.value = name;
+    label.title = name;
+    label.maxLength = 32;
+    label.readOnly = Boolean(selected);
+    label.setAttribute('aria-label', 'Tier name');
+    const row = createRow(name, label);
+    label.onblur = () => {
+      const previous = row.getAttribute('aria-label');
+      label.value = label.value.trim() || previous;
+      if (label.value === previous) return;
+      label.title = label.value;
+      row.setAttribute('aria-label', label.value);
+      saveDraft();
+    };
+    label.onkeydown = event => {
+      if (event.isComposing) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (selected) move(selected, row);
+        else label.blur();
+      } else if (event.key === 'Escape') {
+        label.value = row.getAttribute('aria-label');
+        label.blur();
+      }
+    };
     board.insertBefore(row, pool);
     rows.set(id, row);
     return row;
   }
 
-  function setTierLabel(row, label) {
-    row.setAttribute('aria-label', label);
-    row.querySelector('.tier-label').textContent = label;
-    row.querySelector('.tier-rename').setAttribute('aria-label', `Rename tier ${label}`);
-  }
-
-  const pool = createRow('Unranked');
+  const poolLabel = document.createElement('button');
+  poolLabel.textContent = 'Unranked';
+  const pool = createRow('Unranked', poolLabel);
   pool.classList.add('tier-pool');
   board.append(pool);
   const filters = document.createElement('div');
@@ -188,9 +243,16 @@
     filters.append(button);
   }
 
-  function applyRanks(ranks, tiles = board.querySelectorAll('.god-tile')) {
-    for (const tile of tiles) {
-      place(tile, rows.get(ranks?.[tile.title]) || pool);
+  function applyRanks(ranks, tiles = board.querySelectorAll('.god-tile'), order = []) {
+    const byName = new Map(Array.from(tiles)
+      .sort((a, b) => a.title.localeCompare(b.title, 'en'))
+      .map(tile => [tile.title, tile]));
+    for (const name of new Set([...order, ...byName.keys()])) {
+      const tile = byName.get(name);
+      if (!tile) continue;
+      const row = rows.get(ranks?.[name]) || pool;
+      row.querySelector('.tier-portraits').append(tile);
+      tile.hidden = false;
     }
     select(null);
     filterPool();
@@ -202,7 +264,7 @@
     rows.clear();
     for (const tier of state?.tiers ?? defaultTiers) addTier(tier);
     // Earlier saves stored ranks without custom tier definitions.
-    applyRanks(state?.ranks ?? state, tiles);
+    applyRanks(state?.ranks ?? state, tiles, state?.order);
   }
 
   const draft = readStorage(draftKey);
@@ -217,7 +279,10 @@
     tile.setAttribute('aria-label', name);
     tile.setAttribute('aria-pressed', 'false');
     tile.style.backgroundPosition = `${index % 10 / 9 * 100}% ${Math.floor(index / 10) / 9 * 100}%`;
-    tile.onclick = () => select(selected === tile ? null : tile);
+    tile.onclick = () => {
+      if (canSwap(selected, tile)) swap(selected, tile);
+      else select(selected === tile ? null : tile);
+    };
     tile.draggable = true;
     tile.ondragstart = event => {
       dragged = tile;
@@ -226,6 +291,7 @@
     };
     tile.ondragend = () => {
       dragged = null;
+      highlightSwap(null);
       board.querySelector('.drop-target')?.classList.remove('drop-target');
     };
     poolPortraits.append(tile);
@@ -234,19 +300,12 @@
 
   const editor = document.getElementById('tier-editor');
   const labelInput = document.getElementById('tier-label-input');
-  let editingTier;
 
-  function editTier(id) {
-    editingTier = id;
-    const row = rows.get(id);
-    document.getElementById('tier-editor-title').textContent = row ? 'Rename tier' : 'Add tier';
-    labelInput.value = row?.getAttribute('aria-label') ?? '';
+  document.getElementById('tier-add').onclick = () => {
+    labelInput.value = '';
     labelInput.setCustomValidity('');
     editor.showModal();
-    labelInput.select();
-  }
-
-  document.getElementById('tier-add').onclick = () => editTier();
+  };
   document.getElementById('tier-editor-cancel').onclick = () => editor.close();
   labelInput.oninput = () => labelInput.setCustomValidity('');
   document.getElementById('tier-editor-form').onsubmit = event => {
@@ -257,17 +316,10 @@
       labelInput.reportValidity();
       return;
     }
-    const row = rows.get(editingTier);
-    if (row) {
-      setTierLabel(row, label);
-      editor.close();
-      saveDraft(`Renamed tier to “${label}”.`);
-    } else {
-      const added = addTier({id: crypto.randomUUID(), label});
-      editor.close();
-      added.querySelector('.tier-label').focus();
-      saveDraft(`Added tier “${label}”.`);
-    }
+    const added = addTier({id: crypto.randomUUID(), label});
+    editor.close();
+    added.querySelector('.tier-label').focus();
+    saveDraft(`Added tier “${label}”.`);
   };
 
   function showSaves(saves, selectedName = '') {
