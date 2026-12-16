@@ -6,6 +6,7 @@
             [argus.timeline :as timeline]
             [argus.tiers :as tiers]
             [argus.draft :as draft]
+            [argus.builds :as builds]
             [argus.notes :as notes]
             [clojure.string :as str]))
 
@@ -220,6 +221,7 @@
   (timeline/init!)
   (tiers/init!)
   (draft/init!)
+  (builds/init!)
   (notes/init! post! refresh!)
   (on! "sections" "click" navigate!)
   (on! "library-filters" "click"

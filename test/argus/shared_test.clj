@@ -1,5 +1,8 @@
 (ns argus.shared-test
   (:require [argus.event-rules :as events]
+            [argus.build-rules :as builds]
+            [argus.build-data :as data]
+            [argus.roster :as roster]
             [argus.match-rules :as matches]
             [argus.time :as time]
             [argus.timeline-rules :as timeline]
@@ -58,3 +61,48 @@
   (is (= "About 2 min left for analysis."
          (matches/estimate {:position_ms 0 :duration_ms 100 :remaining_ms 90000} false)))
   (is (= "Waiting for a progress update…" (matches/estimate {:stale true} false))))
+
+(def sample-opening ["Sands of Time" "Gem" "Purification Beads" "Health Potion" "Health Potion" "Mana Potion"])
+
+(deftest build-planning
+  (is (not (builds/allowed? "Starter" "starter" 2150 true)))
+  (is (not (builds/allowed? "Tier 1 (optional)" "tier3" 900 true)))
+  (is (= (set (map first roster/gods)) (set (keys data/gods))))
+  (doseq [starting? [true false]
+          :let [items (builds/empty-build starting?)]]
+    (is (every? nil? items))
+    (is (zero? (builds/cost items)))
+    (is (builds/valid-plan? items starting?)))
+  (let [items sample-opening]
+    (is (= 1250 (builds/cost items)))
+    (is (builds/available? items 3 "Health Potion" true))
+    (is (not (builds/available? items 3 "Health Chalice" true)))
+    (is (not (builds/available? ["Gem" nil] 1 "Gem" false))))
+  (is (= ["Physical Protection" 20.73 21 (+ 20.73 21)]
+         (nth (builds/stats "Achilles" ["Shield" "War Flag"] 1) 2)))
+  (is (= ["Health" 2447 0 2447] (first (builds/stats "Achilles" [] 20)))))
+
+(deftest shop-selection
+  (let [empty-build (builds/empty-build false)
+        opening sample-opening]
+    (is (= (set (keys builds/catalog)) (set (keys data/details))))
+    (is (every? builds/catalog (mapcat last (vals data/details))))
+    (is (= 2 (builds/purchase-slot empty-build "Gem" false)))
+    (is (= 0 (builds/purchase-slot empty-build "War Flag" false)))
+    (is (= 1 (builds/purchase-slot empty-build "Purification Beads" false)))
+    (is (nil? (builds/purchase-slot (assoc empty-build 2 "Gem") "Gem" false)))
+    (is (nil? (builds/purchase-slot opening "Health Potion" true)))
+    (is (= 3 (builds/purchase-slot (assoc opening 3 nil) "Health Potion" true)))
+    (is (nil? (builds/purchase-slot (assoc opening 1 nil) "Sabre" true)))
+    (is (= 1 (builds/purchase-slot (assoc opening 1 nil) "Gem" true)))))
+
+(deftest build-levels-and-saves
+  (is (= 1 (builds/clamp-level 0)))
+  (is (= 20 (builds/clamp-level 21)))
+  (is (= ["Health" 755 75 830] (first (builds/stats "Achilles" ["Medallion"] 2))))
+  (is (every? (fn [[[god stat] points]]
+                (every? (fn [[level value]] (= value (get (builds/base-stats god level) stat))) points))
+              data/growth))
+  (is (builds/valid-plan? sample-opening true))
+  (is (not (builds/valid-plan? (assoc sample-opening 1 "Sabre") true)))
+  (is (not (builds/valid-plan? ["Gem"] false))))
