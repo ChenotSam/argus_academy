@@ -1,3 +1,8 @@
 .cpcache/
 target/
 /.worktrees/
+.clj-kondo/.cache/
+.clj-kondo/imports/
+.lsp/.cache/
+.nrepl-port
+.clojure-mcp/*.log

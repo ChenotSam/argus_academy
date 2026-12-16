@@ -5,6 +5,14 @@
         org.xerial/sqlite-jdbc {:mvn/version "3.46.1.0"}
         org.slf4j/slf4j-nop {:mvn/version "2.0.16"}}
  :aliases {:verify {:main-opts ["-m" "argus.verifier"]}
+           :nrepl {:extra-paths ["test" "frontend"]
+                   :extra-deps {nrepl/nrepl {:mvn/version "1.5.2"}}
+                   :main-opts ["-m" "nrepl.cmdline" "--bind" "127.0.0.1" "--port" "0"]}
+           :mcp {:replace-deps {io.github.bhauman/clojure-mcp
+                                {:git/sha "bbb0a9f37fd5423d62a66d0b7efaf724993a4e64"}}
+                 :exec-fn clojure-mcp.main/start
+                 :exec-args {:config-profile :repl
+                             :start-nrepl-cmd ["clojure" "-M:nrepl"]}}
            :run {:main-opts ["-m" "argus.main"]}
            :record-prototype
            {:extra-deps {org.freedesktop.gstreamer/gst1-java-core {:mvn/version "1.4.0"}
