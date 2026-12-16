@@ -2,3 +2,8 @@
 target/
 /.worktrees/
 /resources/public/academy.js
+.clj-kondo/.cache/
+.clj-kondo/imports/
+.lsp/.cache/
+.nrepl-port
+.clojure-mcp/*.log

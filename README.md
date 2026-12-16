@@ -444,6 +444,23 @@ instance and launch the app from your configured terminal.
 
 ## Developer checks
 
+Run `./scripts/lint.sh` with clj-kondo installed. This imports dependency
+configuration and checks source and test namespaces. Editors using
+clojure-lsp can open the repository root directly.
+
+### Clojure MCP
+
+In a trusted Codex project, `.codex/config.toml` launches `clojure -T:mcp`.
+The server starts its own nREPL on a random loopback port with the test
+directory on the classpath. No separate REPL is required. To start a
+standalone editor REPL, run `clojure -M:nrepl`.
+
+Run `codex mcp list` from this directory to check registration. In a new
+session, ask Codex to evaluate `(+ 1 2)` with `clojure_eval` to check the
+connection.
+
+### Tests
+
 Run `clojure -M:test` from the repository root. The tests use a temporary
 localhost server and mocked model replies. On Linux, run
 `env ARGUS_TEST_MEDIA=1 clojure -M:test` with FFmpeg and FFprobe on PATH to

@@ -1,0 +1,4 @@
+[mcp_servers.clojure-mcp]
+command = "clojure"
+args = ["-T:mcp"]
+startup_timeout_sec = 120
