@@ -2,6 +2,7 @@
   (:require [argus.event-rules :as events]
             [argus.build-rules :as builds]
             [argus.build-data :as data]
+            [argus.abilities :as abilities]
             [argus.roster :as roster]
             [argus.match-rules :as matches]
             [argus.time :as time]
@@ -106,3 +107,44 @@
   (is (builds/valid-plan? sample-opening true))
   (is (not (builds/valid-plan? (assoc sample-opening 1 "Sabre") true)))
   (is (not (builds/valid-plan? ["Gem"] false))))
+
+(deftest roster-abilities
+  (is (= (set (map first roster/gods)) (set (keys abilities/by-god))))
+  (doseq [[god entries] abilities/by-god]
+    (is (= ["Passive" "1" "2" "3" "Ultimate"] (map first (take 5 entries))) god)
+    (doseq [[slot title _ description _ rows] entries]
+      (is (every? seq [slot title description]) god)
+      (is (every? #(and (<= 2 (count %) 6) (every? seq %)) rows) title)))
+  (is (= ["Damage" "100" "155" "210" "265" "320"]
+         (-> (abilities/by-god "Achilles") second last first)))
+  (is (some #(= "Frostbolt" (second %)) (abilities/by-god "Merlin"))))
+
+(deftest aspect-abilities
+  (is (= 85 (count abilities/aspects)))
+  (is (= (abilities/kit "Zeus" false) (abilities/kit "Zeus" true)))
+  (doseq [[god {:keys [name icon description changes]}] abilities/aspects]
+    (let [base (abilities/kit god false)
+          active (abilities/kit god true)]
+      (is (and (seq base) (seq name) (seq description) (seq changes)) god)
+      (is (<= 0 icon 600) god)
+      (doseq [[i ability] (map-indexed vector active)]
+        (is (= ability (get changes i (get base i))) god)
+        (is (seq (nth ability 3)) god))))
+  (doseq [[god] roster/gods, active? [false true]
+          [_ title _ _ icon] (abilities/kit god active?)]
+    (is (<= 0 icon 600) title))
+  (is (= "Tenfold Manifestation" (second (nth (abilities/kit "Ravana" true) 4))))
+  (is (= "Atlas Basic Attack" (second (last (abilities/kit "Atlas" true))))))
+
+(deftest shop-effects
+  (let [effects (map second (vals data/details))]
+    (is (= 143 (count (filter :passive effects))))
+    (is (= 49 (count (filter :active effects))))
+    (is (= 8 (count (filter #(and (:active %) (:passive %)) effects))))
+    (is (= 42 (count (filter :description effects))))
+    (is (every? #(and (seq %) (every? seq (vals %))) effects)))
+  (is (re-find #"45s" (get-in data/details ["Alchemist Coat" 1 :passive])))
+  (is (re-find #"0\.5%" (get-in data/details ["Sanguine Lash" 1 :passive])))
+  (is (re-find #"75s" (get-in data/details ["Sanguine Lash" 1 :active])))
+  (is (= 10 (get-in builds/catalog ["Adroit Ring" :stats "Cooldown Rate"])))
+  (is (= 20 (get-in builds/catalog ["Titan's Bane" :stats "Penetration %"]))))

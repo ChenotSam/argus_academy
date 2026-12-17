@@ -70,6 +70,7 @@
   {"/" ["index.html" "text/html; charset=utf-8"]
    "/gods.png" ["gods.png" "image/png"]
    "/items.png" ["items.png" "image/png"]
+   "/abilities.png" ["abilities.png" "image/png"]
    "/academy.js" ["academy.js" "text/javascript; charset=utf-8"]
    "/style.css" ["style.css" "text/css; charset=utf-8"]})
 

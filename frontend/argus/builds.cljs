@@ -1,5 +1,6 @@
 (ns argus.builds
   (:require [argus.build-data :as data]
+            [argus.abilities :as abilities]
             [argus.build-rules :as rules]
             [argus.roster :as roster]
             [argus.ui :refer [el node on! hide! pressed!]]
@@ -69,6 +70,7 @@
 
 (defn details! [root item items starting? target select! commit!]
   (let [{:keys [cost stats]} (rules/catalog item)
+        effects (second (data/details item))
         into-row (node "div" nil "shop-tiles")
         tree (node "div" nil "shop-tree")
         available (rules/purchase-slot items item starting?)
@@ -84,8 +86,15 @@
       (doseq [upgrade (sort upgrades)] (.append into-row (tile upgrade select!))))
     (tree! tree item select!)
     (.append root tree (node "h3" item))
-    (doseq [[stat amount] stats] (.append root (node "strong" (str "+" amount " " stat))))
-    (.append root (node "p" (second (data/details item))))
+    (doseq [[stat amount] stats]
+      (let [percent? (str/ends-with? stat " %")]
+        (.append root (node "strong" (str "+" amount (when percent? "%") " "
+                                         (str/replace stat #" %$" ""))))))
+    (doseq [[kind heading] [[:description nil] [:passive "Passive"] [:active "Active"]]
+            :let [text (effects kind)]
+            :when text]
+      (when heading (.append root (node "h4" heading "item-effect")))
+      (.append root (node "p" text)))
     (when-not buy
       (.append root (node "small" (cond
                                     (and sell (not= "consumable" (:category (rules/catalog item)))) "Already equipped"
@@ -264,7 +273,7 @@
                 (details! detail @selected items starting? @target select! commit!)
                 (.replaceChildren stats (level-bar key refresh!)
                                   (stat-table god items (current-level key))
-                                  (node "p" "SmiteBrain OB50 · Additive stats only. Attack speed shows bonus %. Excludes scaling, caps, passives and temporary effects."))))
+                                  (node "p" "SmiteBrain OB50 · SMITE 2 Wiki item stats · Additive stats only. Attack speed shows bonus %. Excludes scaling, caps, passives and temporary effects."))))
             (filter-items! []
               (let [term (str/lower-case (str/trim (.-value search)))]
                 (catalog! grid (filter (fn [[item kind _ bonuses]]
@@ -286,6 +295,72 @@
       (on! search "input" filter-items!)
       (filter-items!))))
 
+(defn ability-stats [title rows]
+  (let [wrapper (node "div" nil "ability-stats")
+        table (node "table")
+        header (node "tr")
+        ranks (dec (apply max (map count rows)))]
+    (.setAttribute table "aria-label" (str title " by rank"))
+    (.append header (node "th" "Stat"))
+    (doseq [rank (range 1 (inc ranks))]
+      (.append header (node "th" (str rank))))
+    (.append table header)
+    (doseq [[stat & values] rows]
+      (let [row (node "tr")]
+        (.append row (node "th" stat))
+        (doseq [value (if (= 1 (count values)) (repeat ranks (first values)) values)]
+          (.append row (node "td" value)))
+        (.append table row)))
+    (.append wrapper table)
+    wrapper))
+
+(defn ability-icon [index]
+  (let [position #(str (* 100 (/ % 24)) "%")]
+    (doto (node "span" nil "ability-icon")
+      (-> .-style .-backgroundPosition
+          (set! (str (position (mod index 25)) " " (position (quot index 25))))))))
+
+(defn ability-entry [[label title effect description icon rows] changed?]
+  (let [entry (node "details")
+        summary (node "summary")]
+    (.append summary (ability-icon icon) (str label " · " title))
+    (when changed? (.append summary (node "span" "Aspect" "aspect-tag")))
+    (.append entry summary)
+    (when (seq effect) (.append entry (node "strong" effect)))
+    (doseq [paragraph (str/split description #"\s*•\s*")]
+      (.append entry (node "p" paragraph)))
+    (when (seq rows) (.append entry (ability-stats title rows)))
+    entry))
+
+(defn ability-panel [god]
+  (let [panel (node "details" nil "build-abilities")
+        entries (node "div")
+        {:keys [name description icon changes]} (abilities/aspects god)
+        render! (fn [active?]
+                  (let [open (mapv #(.-open %) (array-seq (.-children entries)))]
+                    (.replaceChildren entries)
+                    (doseq [[i ability] (map-indexed vector (abilities/kit god active?))]
+                      (let [entry (ability-entry ability (and active? (contains? changes i)))]
+                        (set! (.-open entry) (boolean (get open i)))
+                        (.append entries entry)))))]
+    (.append panel (node "summary" "Abilities"))
+    (when name
+      (let [toggle (node "button" nil "aspect-toggle")
+            note (node "p" description "aspect-note")]
+        (.append toggle (ability-icon icon) name)
+        (pressed! toggle false)
+        (set! (.-hidden note) true)
+        (on! toggle "click"
+             (fn [_]
+               (let [active? (.-hidden note)]
+                 (pressed! toggle active?)
+                 (set! (.-hidden note) (not active?))
+                 (render! active?))))
+        (.append panel toggle note)))
+    (render! false)
+    (.append panel entries)
+    panel))
+
 (defn edit! [index starting?]
   (let [[god] (roster/gods index)
         editor (el "build-editor")
@@ -299,6 +374,7 @@
     (doseq [[mode title] [[false "Full build"] [true "Starting build"]]]
       (.append bar (doto (button title #(edit! index mode)) (pressed! (= starting? mode)))))
     (save-controls! bar index starting? god)
+    (.append editor (ability-panel god))
     (when-not starting? (opening-preview! editor index))
     (shop! editor index starting? (rules/empty-build starting?))
     (.scrollIntoView bar)))

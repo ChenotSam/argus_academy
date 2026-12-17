@@ -362,6 +362,8 @@ input.tier-label:read-only { cursor: pointer; }
 .shop-detail .shop-tiles { max-height:5rem; overflow:auto; }
 .shop-detail h3,.shop-inventory strong,.build-grid h3 { color:var(--accent); }
 .shop-detail strong { display:block; font-size:.9rem; }
+.shop-detail .item-effect { color: var(--accent); margin: .85rem 0 .25rem; }
+.shop-detail .item-effect + p { margin-top: 0; white-space: pre-line; }
 .shop-detail p { font-size:.9rem; line-height:1.5; margin-top:.7rem; }
 .shop-tree { text-align:center; padding:.4rem 0; border-bottom:1px solid #685337; margin-bottom:.85rem; }
 .shop-tree > button .shop-icon { width:3.5rem; box-shadow:0 0 9px #bd8d43; }
@@ -409,3 +411,23 @@ input.tier-label:read-only { cursor: pointer; }
 .build-saves > div { margin-top:.5rem; }
 .build-saves input, .build-saves select { width:13rem; max-width:100%; }
 .build-saves small { color:var(--muted); }
+
+.build-abilities { margin-bottom: 1rem; border: 1px solid var(--line); border-radius: .4rem; }
+.build-abilities summary { cursor: pointer; padding: .65rem 1rem; }
+.build-abilities > summary, .build-abilities summary:hover { color: var(--accent); }
+.build-abilities details { border-top: 1px solid var(--line); }
+.build-abilities p { white-space: pre-line; line-height: 1.5; max-width: 80ch; margin: 0 1rem 1rem; }
+.build-abilities strong { display: block; margin: 0 1rem .4rem; color: var(--accent); }
+.build-abilities p + p { display: list-item; margin: .35rem 1rem .35rem 2.2rem; }
+.build-abilities p::marker { color: var(--accent); }
+.ability-stats { margin: 1rem; overflow-x: auto; }
+.ability-stats table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.ability-stats :is(th, td) { padding: .5rem .75rem; border-bottom: 1px solid var(--line); text-align: center; }
+.ability-stats th:first-child { text-align: left; }
+.ability-stats tr:first-child { color: var(--accent); background: #25282b; }
+.ability-icon { display: inline-block; width: 2.5rem; height: 2.5rem; vertical-align: middle; margin-right: .7rem; border-radius: .35rem; background: url("/abilities.png") 0 0 / 2500% 2500%; }
+.aspect-toggle { margin: 0 1rem .8rem; }
+.aspect-toggle::after { content: "Off"; margin-left: .8rem; color: var(--muted); }
+.aspect-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.aspect-toggle[aria-pressed="true"]::after { content: "On"; color: inherit; }
+.aspect-tag { margin-left: .7rem; color: var(--accent); font-size: .8rem; }
